@@ -244,6 +244,7 @@ func (a *App) GetWindowState() (*WindowState, error) {
 
 // GetSecurityLockoutStatus returns the current lockout state & remaining seconds
 func (a *App) GetSecurityLockoutStatus() (security.LockoutStatus, error) {
+	a.waitForStartup()
 	if a.lockoutManager == nil {
 		return security.LockoutStatus{}, fmt.Errorf("lockout manager not initialized")
 	}
@@ -658,6 +659,7 @@ type SecurityPreferences struct {
 
 // GetSecurityPreferences returns saved security preferences from persistent storage
 func (a *App) GetSecurityPreferences() SecurityPreferences {
+	a.waitForStartup()
 	prefs := SecurityPreferences{
 		AutoLockMinutes: 0,
 		LockOnLaunch:    true,

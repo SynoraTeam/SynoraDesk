@@ -101,6 +101,17 @@ func IsSensitiveField(name string) bool {
 	return false
 }
 
+type bestEffortMultiWriter struct {
+	writers []io.Writer
+}
+
+func (w bestEffortMultiWriter) Write(p []byte) (int, error) {
+	for _, dst := range w.writers {
+		_, _ = dst.Write(p)
+	}
+	return len(p), nil
+}
+
 // Init initializes the global logger
 func Init(appDataDir string, debug bool) error {
 	logDir := filepath.Join(appDataDir, "logs")
@@ -121,8 +132,8 @@ func Init(appDataDir string, debug bool) error {
 		TimeFormat: "15:04:05",
 	}
 
-	// Multi-writer: console + file
-	multi := redactingWriter{target: io.MultiWriter(consoleWriter, f)}
+	// Multi-writer: write to file first, then console (stderr may be invalid in windowsgui builds)
+	multi := redactingWriter{target: bestEffortMultiWriter{writers: []io.Writer{f, consoleWriter}}}
 
 	level := zerolog.InfoLevel
 	if debug {
