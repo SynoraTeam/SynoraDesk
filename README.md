@@ -18,6 +18,7 @@
   <img src="https://img.shields.io/badge/Framework-Wails%20v2-DF1A29?style=for-the-badge&logo=wails&logoColor=white" />
   <img src="https://img.shields.io/badge/Backend-Go-00ADD8?style=for-the-badge&logo=go&logoColor=white" />
   <img src="https://img.shields.io/badge/Frontend-React%2019-61DAFB?style=for-the-badge&logo=react&logoColor=black" />
+  <img src="https://img.shields.io/badge/Vibecoded%20with-Antigravity-8B5CF6?style=for-the-badge" />
 </p>
 
 
@@ -30,6 +31,8 @@
 Built with **Go, Wails and React**, SynoraDesk combines a lightweight backend with a modern desktop interface, providing convenient access to server management tools in one place.
 
 Designed for server administrators, developers and infrastructure operators who want a dedicated desktop experience.
+
+> **Note:** This application is vibecoded using **Antigravity**.
 
 ## ✨ Key Features
 
