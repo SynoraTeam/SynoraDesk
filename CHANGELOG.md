@@ -8,6 +8,7 @@ All notable changes to **SynoraDesk** are documented in this file.
 - Full **Pterodactyl API v2** integration with automatic version & protocol detection (`v1` vs `v2`) via response headers, structural endpoint probing (`/api/application/eggs` vs `/api/application/nests`), and HTML metadata, plus manual override (`Auto` / `API v1` / `API v2`) in Panel settings.
 - Direct flat Eggs catalog (`AdminListAllEggs`, `/api/application/eggs`) and Tags API (`AdminListTags`, `/api/application/tags`) for Pterodactyl v2 panels with graceful v1 fallback.
 - Unified `<VersionBadge />` component displaying Pterodactyl API generation (`API v2` / `API v1`) and detected panel version across StatusBar, TopBar, Sidebar, Dashboard, Panel Manager, and Admin Overview.
+- Upgraded **Auto-Updater & In-App Installer** (`app_updater.go`, `UpdateCheckerModal.tsx`, `MarkdownView.tsx`): renders GitHub Release notes in Markdown, downloads & launches `.msi`/`.exe` installers directly inside the app with live progress, auto-checks on startup (asking before installing), and supports **"Skip This Version"** persistence.
 - High-throughput streaming file engine (`file_engine.go`, `LargeFilePreview.tsx`), bounded console ring buffer (`consoleBuffer.ts`), and resource manager (`internal/resource/`).
 
 ### Changed

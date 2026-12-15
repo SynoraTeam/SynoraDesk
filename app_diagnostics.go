@@ -3,10 +3,8 @@ package main
 import (
 	"context"
 	"crypto/tls"
-	"encoding/json"
 	"fmt"
 	"net"
-	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -518,120 +516,6 @@ func (a *App) RunPanelConnectivityCheck() (*PanelConnectivityDiagnostics, error)
 	}
 
 	return res, nil
-}
-
-// GitHubReleaseAsset holds asset download info
-type GitHubReleaseAsset struct {
-	Name          string `json:"name"`
-	Size          int64  `json:"size"`
-	DownloadURL   string `json:"downloadUrl"`
-	DownloadCount int    `json:"downloadCount"`
-}
-
-// GitHubReleaseInfo holds release details for auto-updater
-type GitHubReleaseInfo struct {
-	TagName        string               `json:"tagName"`
-	Name           string               `json:"name"`
-	Body           string               `json:"body"`
-	Prerelease     bool                 `json:"prerelease"`
-	PublishedAt    string               `json:"publishedAt"`
-	HTMLURL        string               `json:"htmlUrl"`
-	HasUpdate      bool                 `json:"hasUpdate"`
-	CurrentVersion string               `json:"currentVersion"`
-	Assets         []GitHubReleaseAsset `json:"assets"`
-}
-
-// CheckGitHubUpdates queries GitHub releases with support for stable & pre-release channels
-func (a *App) CheckGitHubUpdates(includePrerelease bool) (*GitHubReleaseInfo, error) {
-	if err := a.checkSessionLock(); err != nil {
-		return nil, err
-	}
-	client := &http.Client{Timeout: 10 * time.Second}
-	url := fmt.Sprintf("https://api.github.com/repos/%s/releases", AppGitHubRepo)
-	req, err := http.NewRequestWithContext(a.ctx, "GET", url, nil)
-	if err != nil {
-		return nil, fmt.Errorf("lỗi khởi tạo yêu cầu kiểm tra cập nhật: %w", err)
-	}
-	req.Header.Set("User-Agent", fmt.Sprintf("%s-Updater/%s", AppName, AppVersion))
-	req.Header.Set("Accept", "application/vnd.github.v3+json")
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("không thể kết nối tới máy chủ GitHub: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("không thể lấy thông tin phiên bản từ GitHub (mã trạng thái: %d)", resp.StatusCode)
-	}
-
-	type ghAsset struct {
-		Name               string `json:"name"`
-		Size               int64  `json:"size"`
-		BrowserDownloadURL string `json:"browser_download_url"`
-		DownloadCount      int    `json:"download_count"`
-	}
-	type ghRelease struct {
-		TagName     string    `json:"tag_name"`
-		Name        string    `json:"name"`
-		Body        string    `json:"body"`
-		Prerelease  bool      `json:"prerelease"`
-		PublishedAt string    `json:"published_at"`
-		HTMLURL     string    `json:"html_url"`
-		Assets      []ghAsset `json:"assets"`
-	}
-
-	var releases []ghRelease
-	if err := json.NewDecoder(resp.Body).Decode(&releases); err != nil {
-		return nil, fmt.Errorf("lỗi giải mã dữ liệu release: %w", err)
-	}
-
-	if len(releases) == 0 {
-		return nil, fmt.Errorf("không tìm thấy bản phát hành nào trên kho lưu trữ GitHub")
-	}
-
-	// Filter by channel
-	var target *ghRelease
-	if includePrerelease {
-		target = &releases[0]
-	} else {
-		for i := range releases {
-			if !releases[i].Prerelease {
-				target = &releases[i]
-				break
-			}
-		}
-	}
-
-	if target == nil {
-		return nil, fmt.Errorf("không tìm thấy bản phát hành chính thức (stable) nào trên GitHub")
-	}
-
-	currentVer := AppVersion
-	remoteVer := strings.TrimPrefix(target.TagName, "v")
-	hasUpdate := remoteVer != currentVer && target.TagName != "v"+currentVer
-
-	var assets []GitHubReleaseAsset
-	for _, as := range target.Assets {
-		assets = append(assets, GitHubReleaseAsset{
-			Name:          as.Name,
-			Size:          as.Size,
-			DownloadURL:   as.BrowserDownloadURL,
-			DownloadCount: as.DownloadCount,
-		})
-	}
-
-	return &GitHubReleaseInfo{
-		TagName:        target.TagName,
-		Name:           target.Name,
-		Body:           target.Body,
-		Prerelease:     target.Prerelease,
-		PublishedAt:    target.PublishedAt,
-		HTMLURL:        target.HTMLURL,
-		HasUpdate:      hasUpdate,
-		CurrentVersion: currentVer,
-		Assets:         assets,
-	}, nil
 }
 
 // --- Debug Manager Bindings (Diagnostic & Fault-Simulation Controls) ---

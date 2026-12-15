@@ -5,7 +5,7 @@ import { StatusBar } from './StatusBar';
 import { WorkspaceTabBar } from './WorkspaceTabBar';
 import { CustomTitleBar } from './CustomTitleBar';
 import { AppLockScreen } from '../security/AppLockScreen';
-import { UpdateCheckerModal } from '../common/UpdateCheckerModal';
+import { UpdateCheckerModal, ReleaseInfo } from '../common/UpdateCheckerModal';
 import { useUIStore } from '../../stores/uiStore';
 import { useSecurityStore } from '../../stores/securityStore';
 import { WindowGetSize, WindowGetPosition, WindowIsMaximised } from '../../../wailsjs/runtime/runtime';
@@ -26,13 +26,52 @@ export const AppShell: React.FC<AppShellProps> = ({
   children,
 }) => {
   const { notifications, removeNotification, customBackground, theme } = useUIStore();
-  const { initSecurity } = useSecurityStore();
+  const { initSecurity, isLocked } = useSecurityStore();
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
+  const [autoUpdateRelease, setAutoUpdateRelease] = useState<ReleaseInfo | null>(null);
+  const [isAutoUpdatePrompt, setIsAutoUpdatePrompt] = useState(false);
+  const hasCheckedAutoUpdateRef = React.useRef(false);
   const hasBg = customBackground.enabled && Boolean(customBackground.dataUrl);
 
   useEffect(() => {
     initSecurity();
   }, []);
+
+  // Silent startup auto-update check (always prompts user before installing; respects skipped version)
+  useEffect(() => {
+    if (isLocked || hasCheckedAutoUpdateRef.current) return;
+    const timer = setTimeout(async () => {
+      if (hasCheckedAutoUpdateRef.current) return;
+      hasCheckedAutoUpdateRef.current = true;
+      try {
+        // @ts-ignore
+        const app = window.go?.main?.App;
+        if (!app?.CheckGitHubUpdates) return;
+
+        if (app.GetAutoUpdateEnabled) {
+          const enabled = await app.GetAutoUpdateEnabled();
+          if (!enabled) return;
+        }
+
+        const info: ReleaseInfo = await app.CheckGitHubUpdates(false);
+        if (!info?.hasUpdate || !info.tagName) return;
+
+        let skipped = '';
+        if (app.GetSkippedUpdateVersion) {
+          skipped = (await app.GetSkippedUpdateVersion()) || '';
+        }
+        if (skipped && skipped === info.tagName) return;
+
+        setAutoUpdateRelease(info);
+        setIsAutoUpdatePrompt(true);
+        setIsUpdateModalOpen(true);
+      } catch {
+        // Fail silently on background startup check
+      }
+    }, 3500);
+
+    return () => clearTimeout(timer);
+  }, [isLocked]);
 
   // Window bounds auto-save debouncer
   useEffect(() => {
@@ -84,11 +123,21 @@ export const AppShell: React.FC<AppShellProps> = ({
       {/* Update Checker Modal */}
       <UpdateCheckerModal
         isOpen={isUpdateModalOpen}
-        onClose={() => setIsUpdateModalOpen(false)}
+        onClose={() => {
+          setIsUpdateModalOpen(false);
+          setIsAutoUpdatePrompt(false);
+        }}
+        initialRelease={isAutoUpdatePrompt ? autoUpdateRelease : null}
+        isAutoPrompt={isAutoUpdatePrompt}
       />
 
       {/* Custom Frameless TitleBar */}
-      <CustomTitleBar onCheckUpdates={() => setIsUpdateModalOpen(true)} />
+      <CustomTitleBar
+        onCheckUpdates={() => {
+          setIsAutoUpdatePrompt(false);
+          setIsUpdateModalOpen(true);
+        }}
+      />
 
       {/* Background Image Layer */}
       {hasBg && (
