@@ -13,11 +13,13 @@ import {
   XCircle,
   Shield,
   Lock,
+  RefreshCw,
 } from 'lucide-react';
 import { usePanelStore } from '../../stores/panelStore';
 import { useI18n } from '../../i18n';
 import { AdminGuard } from '../../components/admin/AdminGuard';
 import { AdminPageHeader } from '../../components/admin/AdminPageHeader';
+import { VersionBadge } from '../../components/common/VersionBadge';
 import { APP_CONFIG } from '../../config/version';
 
 export type AdminSectionKey =
@@ -42,8 +44,19 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
   onNavigateAdmin,
   onOpenPanelModal,
 }) => {
-  const { activePanel, currentAccount, adminPermissions, connectionStatus, connectionError } = usePanelStore();
+  const { activePanel, currentAccount, adminPermissions, connectionStatus, connectionError, detectPanelVersion } = usePanelStore();
   const { t } = useI18n();
+  const [detectingVer, setDetectingVer] = React.useState(false);
+
+  const handleDetectVersion = async () => {
+    if (!activePanel || detectingVer) return;
+    setDetectingVer(true);
+    try {
+      await detectPanelVersion(activePanel.id);
+    } finally {
+      setDetectingVer(false);
+    }
+  };
   const panelPerms = activePanel ? adminPermissions[activePanel.id] : undefined;
   const hasReadableAppApi = Boolean(
     activePanel?.hasAppKey &&
@@ -57,7 +70,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
     { key: 'admin-nodes', title: t('admin.nodes'), desc: t('admin.modNodesDesc'), icon: Layers, probeKey: 'nodes' },
     { key: 'admin-locations', title: t('admin.locations'), desc: t('admin.modLocationsDesc'), icon: MapPin, probeKey: 'locations' },
     { key: 'admin-nests', title: t('admin.nests'), desc: t('admin.modNestsDesc'), icon: Box, probeKey: 'nests' },
-    { key: 'admin-eggs', title: t('admin.eggs'), desc: t('admin.modEggsDesc'), icon: Cpu, probeKey: 'nests' },
+    { key: 'admin-eggs', title: t('admin.eggs'), desc: t('admin.modEggsDesc'), icon: Cpu, probeKey: 'eggs' },
     { key: 'admin-allocations', title: t('admin.allocations'), desc: t('admin.modAllocationsDesc'), icon: Network, probeKey: 'allocations' },
     { key: 'admin-databases', title: t('admin.databases'), desc: t('admin.modDatabasesDesc'), icon: Database, probeKey: 'databases' },
     { key: 'admin-panel-settings', title: t('admin.panelSettings'), desc: t('admin.modSettingsDesc'), icon: KeyRound },
@@ -90,9 +103,42 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
             fontSize: '14px',
             fontWeight: 600,
             color: 'var(--color-text)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+            flexWrap: 'wrap',
           }}
         >
-          {t('admin.systemInfo')}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <span>{t('admin.systemInfo')}</span>
+            {activePanel && <VersionBadge panel={activePanel} />}
+          </div>
+          {activePanel && (
+            <button
+              type="button"
+              onClick={handleDetectVersion}
+              disabled={detectingVer}
+              className="btn-interactive"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                height: '26px',
+                padding: '0 10px',
+                borderRadius: '6px',
+                border: '1px solid var(--color-border)',
+                backgroundColor: 'var(--color-surface-elevated)',
+                color: 'var(--color-text-secondary)',
+                fontSize: '11.5px',
+                fontWeight: 500,
+                cursor: detectingVer ? 'wait' : 'pointer',
+              }}
+            >
+              <RefreshCw size={11} className={detectingVer ? 'spin-icon' : undefined} />
+              <span>{detectingVer ? t('account.detectingVersion') : t('admin.detectVersion')}</span>
+            </button>
+          )}
         </div>
         <div style={{ padding: '14px', fontSize: '13px', color: 'var(--color-text-secondary)', lineHeight: 1.7 }}>
           {activePanel ? (

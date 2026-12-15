@@ -26,6 +26,7 @@ const (
 type ClientConfig struct {
 	BaseURL    string
 	Token      string
+	APIVersion string // "auto", "v1", "v2"
 	Timeout    time.Duration
 	MaxRetries int
 	UserAgent  string
@@ -39,6 +40,7 @@ type HTTPClient struct {
 	mu             sync.RWMutex
 	rateLimitReset time.Time
 	lastLatencyMs  int64
+	lastHeaders    http.Header
 }
 
 // NewHTTPClient creates a new HTTP client with connection pooling
@@ -52,7 +54,7 @@ func NewHTTPClient(config ClientConfig) *HTTPClient {
 		config.MaxRetries = 0
 	}
 	if config.UserAgent == "" {
-		config.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36 SynoraDesk/1.06A"
+		config.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36 SynoraDesk/1.07A"
 	}
 
 	transport := config.Transport
@@ -106,6 +108,33 @@ func (c *HTTPClient) SetBaseURL(url string) {
 	c.config.BaseURL = strings.TrimRight(url, "/")
 }
 
+// SetAPIVersion sets the Pterodactyl API version mode ("auto", "v1", "v2")
+func (c *HTTPClient) SetAPIVersion(version string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.config.APIVersion = strings.ToLower(strings.TrimSpace(version))
+}
+
+// GetAPIVersion returns the configured API version mode
+func (c *HTTPClient) GetAPIVersion() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.config.APIVersion == "" {
+		return "auto"
+	}
+	return c.config.APIVersion
+}
+
+// GetLastResponseHeader returns a header value from the most recent HTTP response
+func (c *HTTPClient) GetLastResponseHeader(key string) string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.lastHeaders == nil {
+		return ""
+	}
+	return strings.TrimSpace(c.lastHeaders.Get(key))
+}
+
 // GetLastLatencyMs returns the roundtrip latency in milliseconds of the last completed request
 func (c *HTTPClient) GetLastLatencyMs() int64 {
 	c.mu.RLock()
@@ -118,6 +147,7 @@ func (c *HTTPClient) Request(ctx context.Context, method, path string, body inte
 	c.mu.RLock()
 	baseURL := c.config.BaseURL
 	token := c.config.Token
+	apiVersion := c.config.APIVersion
 	maxRetries := c.config.MaxRetries
 	userAgent := c.config.UserAgent
 	c.mu.RUnlock()
@@ -190,7 +220,11 @@ func (c *HTTPClient) Request(ctx context.Context, method, path string, body inte
 			cleanToken = strings.TrimSpace(cleanToken[7:])
 		}
 		req.Header.Set("Authorization", "Bearer "+cleanToken)
-		req.Header.Set("Accept", "application/json, text/plain, */*")
+		if strings.EqualFold(apiVersion, "v2") {
+			req.Header.Set("Accept", "application/json, text/plain, */*")
+		} else {
+			req.Header.Set("Accept", "application/vnd.pterodactyl.v1+json, application/json, text/plain, */*")
+		}
 		req.Header.Set("Content-Type", contentType)
 		req.Header.Set("User-Agent", userAgent)
 
@@ -199,6 +233,9 @@ func (c *HTTPClient) Request(ctx context.Context, method, path string, body inte
 		elapsed := time.Since(start).Milliseconds()
 		c.mu.Lock()
 		c.lastLatencyMs = elapsed
+		if resp != nil {
+			c.lastHeaders = resp.Header.Clone()
+		}
 		c.mu.Unlock()
 
 		if err != nil {
@@ -240,7 +277,23 @@ func (c *HTTPClient) Request(ctx context.Context, method, path string, body inte
 			continue
 		}
 
-		// Handle server errors (retry)
+		// Only retry idempotent methods automatically to avoid duplicating mutations
+		isIdempotent := method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions
+		if !isIdempotent {
+			// Still handle 429 rate-limit tracking above without re-issuing mutation
+			if resp.StatusCode == 429 {
+				return nil, 429, &APIError{StatusCode: 429, Code: "RateLimited", Message: "Rate limit exceeded"}
+			}
+			if resp.StatusCode >= 500 {
+				msg := strings.TrimSpace(string(respBody))
+				if len(msg) > 512 {
+					msg = msg[:512] + "..."
+				}
+				return nil, resp.StatusCode, &APIError{StatusCode: resp.StatusCode, Code: "ServerError", Message: msg}
+			}
+		}
+
+		// Handle server errors (retry for idempotent methods)
 		if resp.StatusCode >= 500 {
 			msg := strings.TrimSpace(string(respBody))
 			if len(msg) > 512 {

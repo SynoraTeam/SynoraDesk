@@ -27,6 +27,7 @@ import { usePanelStore } from '../../stores/panelStore';
 import { useI18n } from '../../i18n';
 import { APP_CONFIG } from '../../config/version';
 import { PanelFavicon } from '../common/PanelFavicon';
+import { VersionBadge } from '../common/VersionBadge';
 
 export type NavItemKey =
   | 'dashboard'
@@ -128,7 +129,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab }) => 
       title: t('admin.groupService'),
       items: [
         { key: 'admin-nests', labelKey: 'admin.nests', fallbackLabel: 'Nests', icon: LayoutGrid, probeKey: 'nests' },
-        { key: 'admin-eggs', labelKey: 'admin.eggs', fallbackLabel: 'Eggs', icon: Cpu, probeKey: 'nests' },
+        { key: 'admin-eggs', labelKey: 'admin.eggs', fallbackLabel: 'Eggs', icon: Cpu, probeKey: 'eggs' },
       ],
     },
   ];
@@ -191,10 +192,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab }) => 
           </div>
           {!sidebarCollapsed && (
             <div style={{ display: 'flex', flexDirection: 'column' }}>
-              <span style={{ fontWeight: 700, fontSize: '14px', letterSpacing: '-0.02em', color: 'var(--color-text)' }}>
+              <span style={{ fontWeight: 600, fontSize: '14px', color: 'var(--color-text)' }}>
                 {sidebarMode === 'admin' ? (activePanel?.name || 'SynoraDesk Admin') : 'SynoraDesk'}
               </span>
-              <span style={{ fontSize: '10px', color: 'var(--color-text-muted)', lineHeight: 1 }}>
+              <span style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'var(--color-text-muted)', lineHeight: 1 }}>
                 {sidebarMode === 'admin' ? t('admin.administration') : `v${APP_CONFIG.version}`}
               </span>
             </div>
@@ -206,7 +207,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab }) => 
       {sidebarMode === 'client' && (
         <div
           style={{
-            padding: sidebarCollapsed ? '8px 6px' : '10px 12px',
+            padding: sidebarCollapsed ? '8px' : '8px 12px',
             borderBottom: '1px solid var(--color-border-subtle)',
             backgroundColor: 'rgba(255, 255, 255, 0.02)',
           }}
@@ -217,9 +218,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab }) => 
                 display: 'flex',
                 alignItems: 'center',
                 gap: '8px',
-                padding: sidebarCollapsed ? '6px' : '6px 8px',
+                padding: sidebarCollapsed ? '8px' : '8px',
                 justifyContent: sidebarCollapsed ? 'center' : 'flex-start',
-                borderRadius: '6px',
+                borderRadius: '8px',
                 backgroundColor: 'var(--color-surface-hover)',
                 border: '1px solid var(--color-border)',
                 cursor: 'pointer',
@@ -243,19 +244,22 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab }) => 
                 />
               </div>
               {!sidebarCollapsed && (
-                <div style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
-                  <span
-                    style={{
-                      fontSize: '12px',
-                      fontWeight: 600,
-                      color: 'var(--color-text)',
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                    }}
-                  >
-                    {activePanel.name}
-                  </span>
+                <div style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0, flex: 1, gap: '2px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
+                    <span
+                      style={{
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        color: 'var(--color-text)',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {activePanel.name}
+                    </span>
+                    <VersionBadge panel={activePanel} compact showPanelVersion={false} />
+                  </div>
                   <span
                     style={{
                       fontSize: '10px',

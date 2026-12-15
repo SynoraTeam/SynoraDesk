@@ -3,12 +3,16 @@ import { useSecurityStore } from './securityStore';
 import { useServerStore } from './serverStore';
 import { PermissionProbeStatus } from '../types/admin';
 
+export type PanelAPIVersion = 'auto' | 'v1' | 'v2';
+
 // Types matching Go backend models
 export interface Panel {
   id: string;
   name: string;
   url: string;
   version: string;
+  apiVersion?: PanelAPIVersion;
+  isV2?: boolean;
   isActive: boolean;
   hasClientKey: boolean;
   hasAppKey: boolean;
@@ -18,6 +22,14 @@ export interface Panel {
   accountEmail?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface PanelVersionDetection {
+  version: string;
+  apiVersion: 'v1' | 'v2';
+  isV2: boolean;
+  detected: boolean;
+  detectionBasis: string;
 }
 
 export interface Account {
@@ -37,6 +49,7 @@ export interface PanelInput {
   url: string;
   clientApiKey?: string;
   appApiKey?: string;
+  apiVersion?: PanelAPIVersion;
 }
 
 export interface ConnectionTestResult {
@@ -45,6 +58,9 @@ export interface ConnectionTestResult {
   appApi: boolean;
   appError?: string;
   version?: string;
+  apiVersion?: 'v1' | 'v2';
+  isV2?: boolean;
+  detectionBasis?: string;
   accountName?: string;
   accountEmail?: string;
   accountAdmin?: boolean;
@@ -85,6 +101,7 @@ interface PanelState {
   deletePanel: (id: string) => Promise<void>;
   switchPanel: (id: string) => Promise<void>;
   testConnection: (id: string) => Promise<ConnectionTestResult>;
+  detectPanelVersion: (id?: string) => Promise<PanelVersionDetection | null>;
   probeAdminPermissions: (force?: boolean) => Promise<void>;
 }
 
@@ -213,6 +230,10 @@ export const usePanelStore = create<PanelState>((set, get) => ({
         await get().fetchCurrentAccount();
       }
       await get().checkPanelPing();
+      // Auto-detect panel version in background if not yet detected
+      if (!panel.version) {
+        get().detectPanelVersion(panel.id);
+      }
     } catch (err: any) {
       set({ error: err.message || 'Failed to fetch active panel' });
     }
@@ -350,7 +371,35 @@ export const usePanelStore = create<PanelState>((set, get) => ({
         },
       }));
     }
+    if (res?.version) {
+      await get().fetchPanels();
+      if (get().activePanel?.id === id) {
+        const updated = await app.GetActivePanel();
+        if (updated) set({ activePanel: updated });
+      }
+    }
     return res;
+  },
+
+  detectPanelVersion: async (id?: string) => {
+    if (useSecurityStore.getState().isLocked) return null;
+    try {
+      const app = getWailsBindings();
+      if (!app?.DetectPanelVersion) return null;
+      const targetId = id || get().activePanel?.id || '';
+      if (!targetId) return null;
+      const det = await app.DetectPanelVersion(targetId);
+      if (det) {
+        await get().fetchPanels();
+        if (get().activePanel?.id === targetId) {
+          const updated = await app.GetActivePanel();
+          if (updated) set({ activePanel: updated });
+        }
+      }
+      return det;
+    } catch {
+      return null;
+    }
   },
 
   probeAdminPermissions: async (force = false) => {

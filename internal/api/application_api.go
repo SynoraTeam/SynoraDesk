@@ -51,6 +51,21 @@ func (a *ApplicationAPI) UpdateCredentials(baseURL, token string) {
 	a.http.SetToken(token)
 }
 
+// SetAPIVersion configures the Pterodactyl API version mode ("auto", "v1", "v2")
+func (a *ApplicationAPI) SetAPIVersion(version string) {
+	if a.http != nil {
+		a.http.SetAPIVersion(version)
+	}
+}
+
+// GetAPIVersion returns the configured Pterodactyl API version mode
+func (a *ApplicationAPI) GetAPIVersion() string {
+	if a.http == nil {
+		return "auto"
+	}
+	return a.http.GetAPIVersion()
+}
+
 // --- Users ---
 
 // ListUsers lists all panel users (legacy unpaginated helper)
@@ -706,23 +721,104 @@ func (a *ApplicationAPI) GetNest(ctx context.Context, id int) (*Nest, error) {
 
 // --- Eggs ---
 
-// ListEggs lists eggs for a nest (legacy unpaginated helper)
+// ListEggs lists eggs for a nest (legacy unpaginated helper; falls back to v2 /eggs when nestID <= 0)
 func (a *ApplicationAPI) ListEggs(ctx context.Context, nestID int) ([]Egg, error) {
+	if nestID <= 0 || strings.EqualFold(a.GetAPIVersion(), "v2") {
+		eggs, err := FetchAllPages[Egg](ctx, a.http, "/eggs")
+		if err == nil || nestID <= 0 {
+			return eggs, err
+		}
+	}
 	return FetchAllPages[Egg](ctx, a.http, fmt.Sprintf("/nests/%d/eggs", nestID))
 }
 
-// ListEggsPage lists eggs for a nest with pagination & includes
+// ListAllEggsPage lists all eggs directly using Pterodactyl API v2 (/api/application/eggs).
+// If the panel is on v1 (404 on /eggs), it gracefully aggregates eggs across nests.
+func (a *ApplicationAPI) ListAllEggsPage(ctx context.Context, opts ListOptions) (*PaginatedResult[Egg], error) {
+	res, err := FetchPage[Egg](ctx, a.http, "/eggs", opts)
+	if err == nil {
+		return res, nil
+	}
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusNotFound {
+		return nil, err
+	}
+
+	// Fallback for Pterodactyl 1.x panels where /eggs does not exist: aggregate from /nests
+	nests, nErr := a.ListNests(ctx)
+	if nErr != nil {
+		return nil, err
+	}
+	var allEggs []Egg
+	for _, n := range nests {
+		nestEggs, eErr := a.ListEggs(ctx, n.ID)
+		if eErr == nil {
+			allEggs = append(allEggs, nestEggs...)
+		}
+	}
+	perPage := opts.PerPage
+	if perPage <= 0 {
+		perPage = 25
+	}
+	page := opts.Page
+	if page <= 0 {
+		page = 1
+	}
+	total := len(allEggs)
+	totalPages := (total + perPage - 1) / perPage
+	if totalPages < 1 {
+		totalPages = 1
+	}
+	start := (page - 1) * perPage
+	if start > total {
+		start = total
+	}
+	end := start + perPage
+	if end > total {
+		end = total
+	}
+	pageItems := allEggs[start:end]
+	return &PaginatedResult[Egg]{
+		Items: pageItems,
+		Pagination: PaginationMeta{
+			Total:       total,
+			Count:       len(pageItems),
+			PerPage:     perPage,
+			CurrentPage: page,
+			TotalPages:  totalPages,
+		},
+	}, nil
+}
+
+// ListEggsPage lists eggs for a nest with pagination & includes (or all eggs on v2 when nestID <= 0)
 func (a *ApplicationAPI) ListEggsPage(ctx context.Context, nestID int, opts ListOptions) (*PaginatedResult[Egg], error) {
-	if nestID <= 0 {
-		return nil, fmt.Errorf("invalid nest id: %d", nestID)
+	if nestID <= 0 || strings.EqualFold(a.GetAPIVersion(), "v2") {
+		res, err := FetchPage[Egg](ctx, a.http, "/eggs", opts)
+		if err == nil || nestID <= 0 {
+			return res, err
+		}
 	}
 	return FetchPage[Egg](ctx, a.http, fmt.Sprintf("/nests/%d/eggs", nestID), opts)
 }
 
-// GetEgg retrieves an egg by ID (including variables, config, script)
+// GetEgg retrieves an egg by ID (including variables, config, script).
+// Supports both Pterodactyl v2 (/eggs/{id}) and v1 (/nests/{nestID}/eggs/{id}).
 func (a *ApplicationAPI) GetEgg(ctx context.Context, nestID, eggID int) (*Egg, error) {
-	if nestID <= 0 || eggID <= 0 {
-		return nil, fmt.Errorf("invalid nest or egg id")
+	if eggID <= 0 {
+		return nil, fmt.Errorf("invalid egg id")
+	}
+	if nestID <= 0 || strings.EqualFold(a.GetAPIVersion(), "v2") {
+		data, _, err := a.http.Get(ctx, fmt.Sprintf("/eggs/%d?include=variables,config,script", eggID))
+		if err == nil {
+			var resp SingleResponse[Egg]
+			if err := json.Unmarshal(data, &resp); err != nil {
+				return nil, fmt.Errorf("failed to parse egg response: %w", err)
+			}
+			return &resp.Attributes, nil
+		}
+		if nestID <= 0 {
+			return nil, err
+		}
 	}
 	data, _, err := a.http.Get(ctx, fmt.Sprintf("/nests/%d/eggs/%d?include=variables,config,script", nestID, eggID))
 	if err != nil {
@@ -733,6 +829,11 @@ func (a *ApplicationAPI) GetEgg(ctx context.Context, nestID, eggID int) (*Egg, e
 		return nil, fmt.Errorf("failed to parse egg response: %w", err)
 	}
 	return &resp.Attributes, nil
+}
+
+// ListTagsPage lists tags on Pterodactyl API v2 (/api/application/tags)
+func (a *ApplicationAPI) ListTagsPage(ctx context.Context, opts ListOptions) (*PaginatedResult[Tag], error) {
+	return FetchPage[Tag](ctx, a.http, "/tags", opts)
 }
 
 // TestConnection tests if the Application API is accessible
@@ -839,8 +940,15 @@ func (a *ApplicationAPI) ProbePermissions(ctx context.Context) map[string]Permis
 	// 4. Locations
 	_, results["locations"] = a.probeEndpoint(ctx, probeClient, "/locations?per_page=1", 3)
 
-	// 5. Nests & Eggs
-	_, results["nests"] = a.probeEndpoint(ctx, probeClient, "/nests?per_page=1", 3)
+	// 5. Nests & Eggs (supports both v1 /nests and v2 /eggs)
+	_, nestsStatus := a.probeEndpoint(ctx, probeClient, "/nests?per_page=1", 3)
+	results["nests"] = nestsStatus
+	_, eggsStatus := a.probeEndpoint(ctx, probeClient, "/eggs?per_page=1", 3)
+	if eggsStatus.Allowed {
+		results["eggs"] = eggsStatus
+	} else {
+		results["eggs"] = nestsStatus
+	}
 
 	return results
 }

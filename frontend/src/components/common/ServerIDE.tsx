@@ -1,8 +1,10 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import Editor, { loader } from '@monaco-editor/react';
-// @ts-ignore
-import * as monaco from 'monaco-editor';
+import { loadMonacoLazy, trackEditorMount } from '../../utils/monacoSetup';
+import { classifyFileSize } from '../../utils/fileThresholds';
+import { LargeFilePreview } from './LargeFilePreview';
+
+const LazyIDEEditor = lazy(() => import('@monaco-editor/react'));
 import {
   FolderTree,
   Folder,
@@ -39,7 +41,8 @@ import {
   Check,
 } from 'lucide-react';
 import { detectLanguage } from './PteroMonacoEditor';
-import { ColorizedLine, getLogLineEntries } from './ConsoleViewer';
+import { VirtualizedConsole } from './ConsoleViewer';
+import { ConsoleRingBuffer } from '../../utils/consoleBuffer';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useUIStore } from '../../stores/uiStore';
 import { Server } from '../../stores/serverStore';
@@ -51,13 +54,13 @@ import {
   getFileClipboard,
 } from '../../utils/fileClipboard';
 
-loader.config({ monaco });
-
 export interface ServerIDEProps {
   serverIdentifier: string;
   serverName: string;
   server: Server | null;
-  consoleLines: string[];
+  consoleLines?: string[];
+  consoleBuffer?: ConsoleRingBuffer;
+  consoleVersion?: number;
   onSendCommand: (cmd: string) => Promise<void>;
   onClearConsole?: () => void;
   currentState: string;
@@ -80,6 +83,8 @@ interface IDETab {
   isDirty: boolean;
   isSaving: boolean;
   language: string;
+  size?: number;
+  previewMode?: 'preview' | 'external_only' | null;
 }
 
 interface SavedIDEState {
@@ -99,6 +104,8 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
   serverName,
   server,
   consoleLines,
+  consoleBuffer,
+  consoleVersion = 0,
   onSendCommand,
   onClearConsole,
   currentState,
@@ -224,7 +231,17 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
   });
   const [historyIdx, setHistoryIdx] = useState(-1);
   const [draftCmd, setDraftCmd] = useState('');
-  const terminalEndRef = useRef<HTMLDivElement>(null);
+  const [terminalAutoScroll, setTerminalAutoScroll] = useState(true);
+  const fallbackBufferRef = useRef<ConsoleRingBuffer | null>(null);
+  if (!consoleBuffer && !fallbackBufferRef.current) {
+    fallbackBufferRef.current = new ConsoleRingBuffer(20_000);
+  }
+  useEffect(() => {
+    if (!consoleBuffer && fallbackBufferRef.current && consoleLines) {
+      fallbackBufferRef.current.clear();
+      fallbackBufferRef.current.appendBatch(consoleLines);
+    }
+  }, [consoleBuffer, consoleLines]);
 
   // Inline create form
   const [creatingType, setCreatingType] = useState<'file' | 'folder' | null>(null);
@@ -237,26 +254,56 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
 
   // Active tab getter
   const activeTab = tabs.find((t) => t.path === activeTabPath);
+  const [monacoReady, setMonacoReady] = useState(false);
+  const ideMonacoRef = useRef<any>(null);
+  const ideEditorRef = useRef<any>(null);
+  const ideUntrackRef = useRef<(() => void) | null>(null);
 
-  // Persist IDE layout, tabs, expanded folders, and selected file
   useEffect(() => {
-    try {
-      const stateToSave: SavedIDEState = {
-        tabs: tabs.map((t) => ({ path: t.path, name: t.name, language: t.language })),
-        activeTabPath,
-        expandedPaths,
-        selectedPath,
-        sidebarWidth,
-        terminalSize,
-        terminalOrientation,
-        terminalOpen,
-        isLayoutLocked,
-      };
-      localStorage.setItem(storageKey, JSON.stringify(stateToSave));
-    } catch {}
+    let active = true;
+    loadMonacoLazy().then((m) => {
+      if (active) {
+        ideMonacoRef.current = m;
+        setMonacoReady(true);
+      }
+    });
+    return () => {
+      active = false;
+      if (ideUntrackRef.current) {
+        ideUntrackRef.current();
+        ideUntrackRef.current = null;
+      }
+      if (ideEditorRef.current) {
+        ideEditorRef.current.dispose?.();
+        ideEditorRef.current = null;
+      }
+    };
+  }, []);
+
+  const tabPathsKey = tabs.map((t) => t.path).join('|');
+
+  // Persist IDE layout, tab list, expanded folders, and selected file (debounced; never runs on keystrokes)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        const stateToSave: SavedIDEState = {
+          tabs: tabs.map((t) => ({ path: t.path, name: t.name, language: t.language })),
+          activeTabPath,
+          expandedPaths,
+          selectedPath,
+          sidebarWidth,
+          terminalSize,
+          terminalOrientation,
+          terminalOpen,
+          isLayoutLocked,
+        };
+        localStorage.setItem(storageKey, JSON.stringify(stateToSave));
+      } catch {}
+    }, 400);
+    return () => clearTimeout(timer);
   }, [
     storageKey,
-    tabs,
+    tabPathsKey,
     activeTabPath,
     expandedPaths,
     selectedPath,
@@ -414,6 +461,20 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
     }
 
     try {
+      const app = (window as any).go?.main?.App;
+      let fileSize = 0;
+      let previewMode: 'preview' | 'external_only' | null = null;
+      if (app?.PreflightServerFile) {
+        const preflight = await app.PreflightServerFile(serverIdentifier, filePath);
+        if (preflight) {
+          fileSize = preflight.size || 0;
+          const policy = classifyFileSize(fileSize);
+          if (!policy.canEdit || preflight.mode === 'preview' || preflight.mode === 'external_only') {
+            previewMode = preflight.mode === 'external_only' ? 'external_only' : 'preview';
+          }
+        }
+      }
+
       const newTab: IDETab = {
         path: filePath,
         name: fileName,
@@ -422,17 +483,24 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
         isDirty: false,
         isSaving: false,
         language: detectLanguage(fileName),
+        size: fileSize,
+        previewMode,
       };
 
       setTabs((prev) => [...prev, newTab]);
       setActiveTabPath(filePath);
 
-      // @ts-ignore
-      const content = await window.go.main.App.GetFileContents(serverIdentifier, filePath);
+      if (previewMode !== null) {
+        return;
+      }
+
+      const content = await app.GetFileContents(serverIdentifier, filePath);
 
       setTabs((prev) =>
         prev.map((t) =>
-          t.path === filePath ? { ...t, content: content || '', initialContent: content || '' } : t
+          t.path === filePath
+            ? { ...t, content: content || '', initialContent: content || '', size: fileSize || (content ? content.length : 0) }
+            : t
         )
       );
     } catch (err: any) {
@@ -454,6 +522,19 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
         return;
       }
     }
+
+    // Dispose Monaco model for closed tab to free memory
+    try {
+      const m = ideMonacoRef.current;
+      if (m?.editor?.getModels) {
+        const models = m.editor.getModels();
+        for (const model of models) {
+          if (model.uri?.path === filePath || model.uri?.toString().endsWith(filePath)) {
+            model.dispose();
+          }
+        }
+      }
+    } catch {}
 
     const nextTabs = tabs.filter((t) => t.path !== filePath);
     setTabs(nextTabs);
@@ -543,13 +624,6 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [activeTab]);
-
-  // Terminal scroll to bottom
-  useEffect(() => {
-    if (terminalOpen) {
-      terminalEndRef.current?.scrollIntoView({ behavior: 'auto' });
-    }
-  }, [consoleLines, terminalOpen]);
 
   // Send terminal command
   const handleSendTerminalCommand = async (e: React.FormEvent) => {
@@ -1083,8 +1157,8 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
               {isHorizontal ? <Columns2 size={12} /> : <Rows2 size={12} />}
             </button>
 
-            <span style={{ fontSize: '10px', color: 'var(--color-text-muted)' }}>
-              {t('serverIDE.linesCount', { count: consoleLines.length })}
+            <span className="font-mono tabular-nums" style={{ fontSize: '10px', color: 'var(--color-text-muted)' }}>
+              {t('serverIDE.linesCount', { count: consoleBuffer ? consoleBuffer.length : (consoleLines?.length ?? 0) })}
             </span>
 
             {/* Clear Log button */}
@@ -1133,42 +1207,16 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
               minHeight: 0,
             }}
           >
-            {/* Colorized ANSI Logs (No line numbers) */}
-            <div
-              className="custom-scrollbar"
-              style={{
-                flex: 1,
-                overflowY: 'auto',
-                overflowX: 'hidden',
-                width: '100%',
-                maxWidth: '100%',
-                padding: '8px 12px',
-                fontFamily: 'var(--font-mono, monospace)',
-                fontSize: '12px',
-                lineHeight: '1.4',
-                color: '#E2E8F0',
-                userSelect: 'text',
-                wordBreak: 'break-word',
-              }}
-            >
-              {getLogLineEntries(consoleLines).map(({ line, key }) => (
-                <div
-                  key={key}
-                  style={{
-                    minHeight: '18px',
-                    wordBreak: 'break-word',
-                    overflowWrap: 'anywhere',
-                    whiteSpace: 'pre-wrap',
-                    padding: '1px 0',
-                    width: '100%',
-                    maxWidth: '100%',
-                  }}
-                >
-                  <ColorizedLine line={line} />
-                </div>
-              ))}
-              <div ref={terminalEndRef} />
-            </div>
+            {/* Virtualized Colorized ANSI Logs */}
+            <VirtualizedConsole
+              buffer={consoleBuffer || fallbackBufferRef.current!}
+              version={consoleBuffer ? consoleVersion : (consoleLines?.length || 0)}
+              autoScroll={terminalAutoScroll}
+              onAutoScrollChange={setTerminalAutoScroll}
+              droppedCount={(consoleBuffer || fallbackBufferRef.current!)?.droppedCount || 0}
+              padding="8px 12px"
+              fontSize="12px"
+            />
 
             {/* Input Form */}
             <form
@@ -1603,26 +1651,58 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
               </div>
             </div>
 
-            {/* Monaco Editor Container */}
+            {/* Monaco Editor / Large File Preview Container */}
             <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
               {activeTab ? (
-                <Editor
-                  height="100%"
-                  language={activeTab.language}
-                  value={activeTab.content}
-                  theme="vs-dark"
-                  onChange={handleEditorChange}
-                  options={{
-                    fontSize: 13,
-                    fontFamily: 'var(--font-mono, "JetBrains Mono", Consolas, monospace)',
-                    minimap: { enabled: true },
-                    scrollBeyondLastLine: false,
-                    wordWrap: 'on',
-                    automaticLayout: true,
-                    tabSize: 2,
-                    renderWhitespace: 'selection',
-                  }}
-                />
+                activeTab.previewMode ? (
+                  <LargeFilePreview
+                    serverId={serverIdentifier}
+                    filePath={activeTab.path}
+                    fileName={activeTab.name}
+                    totalSize={activeTab.size || 0}
+                    mode={activeTab.previewMode}
+                    onDownload={() => {
+                      (window as any).go?.main?.App?.DownloadServerFileWithDialog?.(serverIdentifier, activeTab.path);
+                    }}
+                  />
+                ) : monacoReady ? (
+                  <Suspense fallback={<div style={{ padding: '24px', color: 'var(--color-text-muted)' }}>Đang tải trình soạn thảo...</div>}>
+                    {(() => {
+                      const policy = classifyFileSize(activeTab.size || activeTab.content.length);
+                      return (
+                        <LazyIDEEditor
+                          height="100%"
+                          path={activeTab.path}
+                          language={activeTab.language}
+                          value={activeTab.content}
+                          theme="vs-dark"
+                          onChange={handleEditorChange}
+                          onMount={(editor: any) => {
+                            ideEditorRef.current = editor;
+                            if (!ideUntrackRef.current) {
+                              ideUntrackRef.current = trackEditorMount();
+                            }
+                          }}
+                          options={{
+                            fontSize: 13,
+                            fontFamily: 'var(--font-mono, "JetBrains Mono", Consolas, monospace)',
+                            minimap: { enabled: !policy.disableMinimap },
+                            scrollBeyondLastLine: false,
+                            wordWrap: policy.disableWordWrap ? 'off' : 'on',
+                            automaticLayout: true,
+                            tabSize: 2,
+                            renderWhitespace: 'selection',
+                            folding: !policy.disableWordWrap,
+                            bracketPairColorization: { enabled: !policy.disableColorization },
+                            largeFileOptimizations: true,
+                          }}
+                        />
+                      );
+                    })()}
+                  </Suspense>
+                ) : (
+                  <div style={{ padding: '24px', color: 'var(--color-text-muted)' }}>Đang khởi tạo trình soạn thảo...</div>
+                )
               ) : (
                 <div
                   style={{

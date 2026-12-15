@@ -18,6 +18,7 @@ import { useSecurityStore } from '../../stores/securityStore';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useI18n } from '../../i18n';
 import { PanelFavicon } from '../common/PanelFavicon';
+import { VersionBadge } from '../common/VersionBadge';
 
 interface TopBarProps {
   onOpenPanelModal?: () => void;
@@ -72,7 +73,7 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenPanelModal, onNavigateTab 
       }}
     >
       {/* Left: Panel Switcher & Account Badge */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
         <div style={{ position: 'relative' }}>
           <button
             onClick={() => setPanelDropdownOpen(!panelDropdownOpen)}
@@ -80,8 +81,8 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenPanelModal, onNavigateTab 
               display: 'flex',
               alignItems: 'center',
               gap: '8px',
-              padding: '5px 10px',
-              borderRadius: '6px',
+              padding: '6px 12px',
+              borderRadius: '8px',
               backgroundColor: 'var(--color-surface-hover)',
               border: '1px solid var(--color-border)',
               color: 'var(--color-text)',
@@ -94,6 +95,7 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenPanelModal, onNavigateTab 
             <span style={{ maxWidth: '140px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {activePanel ? activePanel.name : 'Select Panel'}
             </span>
+            {activePanel && <VersionBadge panel={activePanel} compact showPanelVersion={false} />}
             <ChevronDown size={12} color="var(--color-text-muted)" />
           </button>
 
@@ -171,8 +173,11 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenPanelModal, onNavigateTab 
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflow: 'hidden', flex: 1, minWidth: 0, paddingRight: '4px' }}>
                           <PanelFavicon url={p.url} name={p.name} size={18} />
                           <div style={{ overflow: 'hidden', flex: 1, minWidth: 0 }}>
-                            <div style={{ fontWeight: 500, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
-                              {p.name}
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              <span style={{ fontWeight: 500, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
+                                {p.name}
+                              </span>
+                              <VersionBadge panel={p} compact showPanelVersion={false} />
                             </div>
                             <div style={{ fontSize: '10px', color: 'var(--color-text-muted)', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
                               {p.url.replace(/^https?:\/\//, '')}

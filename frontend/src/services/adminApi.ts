@@ -3,6 +3,7 @@ import {
   AdminLocation,
   AdminNest,
   AdminNode,
+  AdminTag,
   AdminUser,
   AppDatabase,
   AppServer,
@@ -180,6 +181,16 @@ export async function adminListNests(opts: ListOptions): Promise<PaginatedResult
 export async function adminListEggs(nestId: number, opts: ListOptions): Promise<PaginatedResult<AdminEgg>> {
   const app = getAppBindings();
   return app.AdminListEggs(nestId, opts);
+}
+
+export async function adminListAllEggs(opts: ListOptions): Promise<PaginatedResult<AdminEgg>> {
+  const app = getAppBindings();
+  return app.AdminListAllEggs(opts);
+}
+
+export async function adminListTags(opts: ListOptions): Promise<PaginatedResult<AdminTag>> {
+  const app = getAppBindings();
+  return app.AdminListTags(opts);
 }
 
 export async function adminGetEgg(nestId: number, eggId: number): Promise<AdminEgg> {

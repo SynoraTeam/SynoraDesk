@@ -407,20 +407,40 @@ type Nest struct {
 
 // Egg represents an egg (game server type)
 type Egg struct {
-	ID           int               `json:"id"`
-	UUID         string            `json:"uuid"`
-	Name         string            `json:"name"`
-	Nest         int               `json:"nest"`
-	Author       string            `json:"author"`
-	Description  string            `json:"description"`
-	DockerImage  string            `json:"docker_image"`
-	DockerImages map[string]string `json:"docker_images,omitempty"`
-	Startup      string            `json:"startup"`
-	Config       *EggConfig        `json:"config,omitempty"`
-	Script       *EggScript        `json:"script,omitempty"`
+	ID            int               `json:"id"`
+	UUID          string            `json:"uuid"`
+	Name          string            `json:"name"`
+	Nest          int               `json:"nest"`
+	Author        string            `json:"author"`
+	Description   string            `json:"description"`
+	DockerImage   string            `json:"docker_image"`
+	DockerImages  map[string]string `json:"docker_images,omitempty"`
+	Startup       string            `json:"startup"`
+	Tags          []string          `json:"tags,omitempty"`
+	Features      []string          `json:"features,omitempty"`
+	Config        *EggConfig        `json:"config,omitempty"`
+	Script        *EggScript        `json:"script,omitempty"`
 	Relationships *EggRelationships `json:"relationships,omitempty"`
-	CreatedAt    time.Time         `json:"created_at"`
-	UpdatedAt    time.Time         `json:"updated_at"`
+	CreatedAt     time.Time         `json:"created_at"`
+	UpdatedAt     time.Time         `json:"updated_at"`
+}
+
+// Tag represents an egg/server tag in Pterodactyl API v2
+type Tag struct {
+	ID          int       `json:"id"`
+	Name        string    `json:"name"`
+	Description string    `json:"description,omitempty"`
+	CreatedAt   time.Time `json:"created_at,omitempty"`
+	UpdatedAt   time.Time `json:"updated_at,omitempty"`
+}
+
+// PanelVersionDetection holds the result of probing a panel's version and API generation
+type PanelVersionDetection struct {
+	Version        string `json:"version"`
+	APIVersion     string `json:"apiVersion"` // "v1" or "v2"
+	IsV2           bool   `json:"isV2"`
+	Detected       bool   `json:"detected"`
+	DetectionBasis string `json:"detectionBasis"`
 }
 
 // EggConfig represents process configuration for an egg

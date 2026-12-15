@@ -32,8 +32,9 @@ func GenerateCompatibilityReport(version PanelVersion, hasClientKey, hasAppKey b
 		if !version.IsV2 {
 			supported = append(supported, "Nests & Eggs Management (1.x Legacy)")
 		} else {
+			supported = append(supported, "Direct Eggs Catalog (/api/application/eggs)", "Tags Management (Pterodactyl v2)")
 			deprecated = append(deprecated, "Legacy Nests API (/api/application/nests)")
-			notes = append(notes, "Pterodactyl 2.x replaces Nests with modular Blueprints/Server Configurations.")
+			notes = append(notes, "Pterodactyl 2.x replaces Nests with a flat Eggs catalog and Tags.")
 		}
 	} else {
 		unavailable = append(unavailable, "Node Management, Server Provisioning, Allocations (Missing Application API Key)")

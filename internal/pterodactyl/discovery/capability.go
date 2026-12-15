@@ -23,6 +23,8 @@ type PanelCapabilities struct {
 	CanManageNodes       bool `json:"can_manage_nodes"`
 	CanManageAllocations bool `json:"can_manage_allocations"`
 	CanManageNests       bool `json:"can_manage_nests"` // 1.x only
+	CanManageEggs        bool `json:"can_manage_eggs"`  // 1.x (via nests) & 2.x (direct /eggs)
+	CanManageTags        bool `json:"can_manage_tags"`  // 2.x only
 }
 
 // EvaluateCapabilities calculates active features for a panel profile
@@ -50,8 +52,10 @@ func EvaluateCapabilities(hasClientKey, hasAppKey bool, version PanelVersion) Pa
 		caps.CanCreateServers = true
 		caps.CanManageNodes = true
 		caps.CanManageAllocations = true
-		// Pterodactyl 2.x drops the legacy Nests API
+		// Pterodactyl 2.x drops the legacy Nests API in favor of flat Eggs & Tags
 		caps.CanManageNests = !version.IsV2
+		caps.CanManageEggs = true
+		caps.CanManageTags = version.IsV2
 	}
 
 	return caps

@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { useUIStore } from '../../stores/uiStore';
+import { getActiveEditorCount } from '../../utils/monacoSetup';
 import { usePanelStore } from '../../stores/panelStore';
 import { useServerStore } from '../../stores/serverStore';
 import { useSecurityStore } from '../../stores/securityStore';
@@ -152,6 +153,7 @@ export const SystemDiagnosticsModal: React.FC<SystemDiagnosticsModalProps> = ({
   const [diagnostics, setDiagnostics] = useState<SystemDiagnostics | null>(null);
   const [connectivity, setConnectivity] = useState<PanelConnectivityDiagnostics | null>(null);
   const [debugStatus, setDebugStatus] = useState<DebugStatus | null>(null);
+  const [resourceDiag, setResourceDiag] = useState<any>(null);
   const [debugLogs, setDebugLogs] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [checkingNet, setCheckingNet] = useState(false);
@@ -169,6 +171,10 @@ export const SystemDiagnosticsModal: React.FC<SystemDiagnosticsModalProps> = ({
       if (app?.GetDebugStatus) {
         const st = await app.GetDebugStatus();
         setDebugStatus(st);
+      }
+      if (app?.GetResourceDiagnostics) {
+        const rd = await app.GetResourceDiagnostics();
+        setResourceDiag(rd);
       }
     } catch (e: any) {
       appendDebugLog(`GetDebugStatus error: ${e?.message || e}`);
@@ -777,11 +783,13 @@ export const SystemDiagnosticsModal: React.FC<SystemDiagnosticsModalProps> = ({
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 600, color: 'var(--color-text)', marginBottom: '6px' }}>
                         <Layers size={14} color="var(--color-warning)" /> Runtimes & Tài nguyên
                       </div>
-                      <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                      <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', display: 'flex', flexDirection: 'column', gap: '4px', fontVariantNumeric: 'tabular-nums' }}>
                         <div>WebView2: <strong style={{ color: 'var(--color-text)' }}>v{diagnostics.webView2Version || 'Installed'}</strong></div>
                         <div>Go / Wails: <strong style={{ color: 'var(--color-text)' }}>{diagnostics.goVersion} / {diagnostics.wailsVersion || 'v2.17.1'}</strong></div>
-                        <div>Heap / GC: <strong style={{ color: 'var(--color-text)' }}>{diagnostics.allocatedMemMb.toFixed(2)} MB ({diagnostics.numGc || 0} GC)</strong></div>
-                        <div>Goroutines / Detached: <strong style={{ color: 'var(--color-text)' }}>{diagnostics.goroutinesCount} / {diagnostics.detachedCount || 0}</strong></div>
+                        <div>Tổng RAM tiến trình: <strong style={{ color: 'var(--color-text)' }}>{resourceDiag ? formatBytes(resourceDiag.processWorkingSetBytes) : '—'}</strong> (Private: {resourceDiag ? formatBytes(resourceDiag.processPrivateBytes) : '—'})</div>
+                        <div>Go Heap / GC: <strong style={{ color: 'var(--color-text)' }}>{diagnostics.allocatedMemMb.toFixed(2)} MB ({diagnostics.numGc || 0} GC)</strong></div>
+                        <div>CPU / Goroutines: <strong style={{ color: 'var(--color-text)' }}>{resourceDiag ? `${resourceDiag.cpuPercent.toFixed(1)}%` : '—'} / {diagnostics.goroutinesCount}</strong></div>
+                        <div>WS / Editors / Transfers / Tasks: <strong style={{ color: 'var(--color-text)' }}>{resourceDiag?.activeWebSockets ?? 0} / {getActiveEditorCount()} / {resourceDiag?.activeFileTransfers ?? 0} / {resourceDiag?.pendingTasks ?? 0}</strong></div>
                       </div>
                     </div>
 

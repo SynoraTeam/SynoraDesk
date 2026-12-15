@@ -32,7 +32,7 @@ function Get-AppVersion {
             return $match.Matches[0].Groups[1].Value
         }
     }
-    return '1.06A'
+    return '1.07A'
 }
 
 function Invoke-Checked {
@@ -93,7 +93,7 @@ $binDir = Join-Path $ProjectRoot 'build\bin'
 
 if ($Target -eq 'prod' -or $Target -eq 'all') {
     Invoke-Checked "Building Production (pterodesk.exe)" {
-        wails build -clean -s -skipbindings -platform windows/amd64
+        wails build -s -skipbindings -platform windows/amd64
     }
     $prodExe = Join-Path $binDir 'pterodesk.exe'
     $portableExe = Join-Path $binDir "SynoraDesk-v$AppVersion-Windows-x64.exe"

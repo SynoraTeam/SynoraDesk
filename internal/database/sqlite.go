@@ -87,6 +87,7 @@ type PanelRecord struct {
 	ClientAPIKey string    `json:"clientApiKey"` // encrypted
 	AppAPIKey    string    `json:"appApiKey"`    // encrypted
 	Version      string    `json:"version"`
+	APIVersion   string    `json:"apiVersion"` // "auto", "v1", "v2"
 	IsActive     bool      `json:"isActive"`
 	CreatedAt    time.Time `json:"createdAt"`
 	UpdatedAt    time.Time `json:"updatedAt"`
@@ -161,6 +162,7 @@ func (db *DB) migrate() error {
 			client_api_key TEXT DEFAULT '',
 			app_api_key TEXT DEFAULT '',
 			version TEXT DEFAULT '',
+			api_version TEXT DEFAULT 'auto',
 			is_active INTEGER DEFAULT 0,
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -196,23 +198,42 @@ func (db *DB) migrate() error {
 			return fmt.Errorf("migration failed: %s: %w", m[:50], err)
 		}
 	}
+
+	// Incremental column migrations for existing databases (ignore error if column already exists)
+	_, _ = db.conn.Exec(`ALTER TABLE panels ADD COLUMN api_version TEXT DEFAULT 'auto'`)
+
 	return nil
 }
 
 // SavePanel inserts or replaces a panel record
 func (db *DB) SavePanel(p PanelRecord) error {
+	apiVer := p.APIVersion
+	if apiVer == "" {
+		apiVer = "auto"
+	}
 	_, err := db.conn.Exec(`
-		INSERT INTO panels (id, name, url, client_api_key, app_api_key, version, is_active, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO panels (id, name, url, client_api_key, app_api_key, version, api_version, is_active, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			name = excluded.name,
 			url = excluded.url,
 			client_api_key = excluded.client_api_key,
 			app_api_key = excluded.app_api_key,
 			version = excluded.version,
+			api_version = excluded.api_version,
 			is_active = excluded.is_active,
 			updated_at = excluded.updated_at
-	`, p.ID, p.Name, p.URL, p.ClientAPIKey, p.AppAPIKey, p.Version, p.IsActive, p.CreatedAt, time.Now())
+	`, p.ID, p.Name, p.URL, p.ClientAPIKey, p.AppAPIKey, p.Version, apiVer, p.IsActive, p.CreatedAt, time.Now())
+	return err
+}
+
+// UpdatePanelVersion updates the detected version and optionally api_version for a panel
+func (db *DB) UpdatePanelVersion(id, version, apiVersion string) error {
+	if apiVersion != "" {
+		_, err := db.conn.Exec(`UPDATE panels SET version = ?, api_version = ?, updated_at = ? WHERE id = ?`, version, apiVersion, time.Now(), id)
+		return err
+	}
+	_, err := db.conn.Exec(`UPDATE panels SET version = ?, updated_at = ? WHERE id = ?`, version, time.Now(), id)
 	return err
 }
 
@@ -220,18 +241,23 @@ func (db *DB) SavePanel(p PanelRecord) error {
 func (db *DB) GetPanel(id string) (*PanelRecord, error) {
 	var p PanelRecord
 	var isActive int
-	err := db.conn.QueryRow(`SELECT id, name, url, client_api_key, app_api_key, version, is_active, created_at, updated_at FROM panels WHERE id = ?`, id).
-		Scan(&p.ID, &p.Name, &p.URL, &p.ClientAPIKey, &p.AppAPIKey, &p.Version, &isActive, &p.CreatedAt, &p.UpdatedAt)
+	var apiVersion sql.NullString
+	err := db.conn.QueryRow(`SELECT id, name, url, client_api_key, app_api_key, version, COALESCE(api_version, 'auto'), is_active, created_at, updated_at FROM panels WHERE id = ?`, id).
+		Scan(&p.ID, &p.Name, &p.URL, &p.ClientAPIKey, &p.AppAPIKey, &p.Version, &apiVersion, &isActive, &p.CreatedAt, &p.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
 	p.IsActive = isActive == 1
+	p.APIVersion = apiVersion.String
+	if p.APIVersion == "" {
+		p.APIVersion = "auto"
+	}
 	return &p, nil
 }
 
 // GetAllPanels retrieves all panel records
 func (db *DB) GetAllPanels() ([]PanelRecord, error) {
-	rows, err := db.conn.Query(`SELECT id, name, url, client_api_key, app_api_key, version, is_active, created_at, updated_at FROM panels ORDER BY name`)
+	rows, err := db.conn.Query(`SELECT id, name, url, client_api_key, app_api_key, version, COALESCE(api_version, 'auto'), is_active, created_at, updated_at FROM panels ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
@@ -241,10 +267,15 @@ func (db *DB) GetAllPanels() ([]PanelRecord, error) {
 	for rows.Next() {
 		var p PanelRecord
 		var isActive int
-		if err := rows.Scan(&p.ID, &p.Name, &p.URL, &p.ClientAPIKey, &p.AppAPIKey, &p.Version, &isActive, &p.CreatedAt, &p.UpdatedAt); err != nil {
+		var apiVersion sql.NullString
+		if err := rows.Scan(&p.ID, &p.Name, &p.URL, &p.ClientAPIKey, &p.AppAPIKey, &p.Version, &apiVersion, &isActive, &p.CreatedAt, &p.UpdatedAt); err != nil {
 			return nil, err
 		}
 		p.IsActive = isActive == 1
+		p.APIVersion = apiVersion.String
+		if p.APIVersion == "" {
+			p.APIVersion = "auto"
+		}
 		panels = append(panels, p)
 	}
 	return panels, nil

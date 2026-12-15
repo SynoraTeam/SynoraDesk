@@ -19,6 +19,7 @@ import { StatusBadge } from '../components/common/StatusBadge';
 import { CardSkeleton } from '../components/common/LoadingSkeleton';
 import { EmptyState } from '../components/common/EmptyState';
 import { PanelFavicon } from '../components/common/PanelFavicon';
+import { VersionBadge } from '../components/common/VersionBadge';
 import { useI18n } from '../i18n';
 
 interface DashboardProps {
@@ -106,7 +107,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const totalNodes = dashboardStats?.totalNodes ?? 0;
 
   return (
-    <div style={{ width: '100%', padding: '24px 28px', maxWidth: '1400px', margin: '0 auto', boxSizing: 'border-box' }}>
+    <div style={{ width: '100%', padding: '24px 32px', maxWidth: '1400px', margin: '0 auto', boxSizing: 'border-box' }}>
       {/* Top Banner / Greeting */}
       <div
         style={{
@@ -120,12 +121,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <h1
             style={{
               fontSize: '22px',
-              fontWeight: 700,
+              fontWeight: 600,
               color: 'var(--color-text)',
-              letterSpacing: '-0.02em',
               display: 'flex',
               alignItems: 'center',
-              gap: '10px',
+              gap: '12px',
             }}
           >
             {t('dashboard.title')}
@@ -134,32 +134,36 @@ export const Dashboard: React.FC<DashboardProps> = ({
               style={{
                 fontSize: '12px',
                 fontWeight: 500,
-                padding: '2px 8px',
-                borderRadius: '9999px',
-                backgroundColor:
-                  connectionStatus === 'disconnected'
-                    ? 'rgba(239, 68, 68, 0.12)'
-                    : !activePanel.hasClientKey
-                    ? 'rgba(245, 158, 11, 0.12)'
-                    : 'rgba(34, 197, 94, 0.1)',
+                fontVariantNumeric: 'tabular-nums',
+                padding: '4px 8px',
+                borderRadius: '6px',
+                backgroundColor: 'var(--color-surface)',
                 color:
                   connectionStatus === 'disconnected'
                     ? 'var(--color-error)'
                     : !activePanel.hasClientKey
                     ? 'var(--color-warning)'
-                    : 'var(--color-success)',
-                border: `1px solid ${
-                  connectionStatus === 'disconnected'
-                    ? 'rgba(239, 68, 68, 0.25)'
-                    : !activePanel.hasClientKey
-                    ? 'rgba(245, 158, 11, 0.25)'
-                    : 'rgba(34, 197, 94, 0.2)'
-                }`,
+                    : 'var(--color-text-secondary)',
+                border: '1px solid var(--color-border)',
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '6px',
+                gap: '8px',
               }}
             >
+              <span
+                style={{
+                  width: '6px',
+                  height: '6px',
+                  borderRadius: '50%',
+                  flexShrink: 0,
+                  backgroundColor:
+                    connectionStatus === 'disconnected'
+                      ? 'var(--color-error)'
+                      : !activePanel.hasClientKey
+                      ? 'var(--color-warning)'
+                      : 'var(--color-success)',
+                }}
+              />
               <PanelFavicon url={activePanel.url} name={activePanel.name} size={14} />
               {connectionStatus === 'disconnected'
                 ? `Không thể kết nối đến máy chủ: ${activePanel.name}`
@@ -167,6 +171,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 ? `${activePanel.name} (Chưa có Client API)`
                 : t('dashboard.connectedTo', { name: activePanel.name })}
             </span>
+            <VersionBadge panel={activePanel} />
           </h1>
           <p style={{ fontSize: '13px', color: 'var(--color-text-muted)', marginTop: '4px' }}>
             {t('dashboard.subtitle')}
@@ -183,9 +188,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
           style={{
             display: 'inline-flex',
             alignItems: 'center',
-            gap: '6px',
-            padding: '7px 12px',
-            borderRadius: '6px',
+            gap: '8px',
+            padding: '8px 12px',
+            borderRadius: '8px',
             backgroundColor: 'var(--color-surface)',
             border: '1px solid var(--color-border)',
             color: 'var(--color-text)',
@@ -194,7 +199,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             cursor: 'pointer',
           }}
         >
-          <RefreshCw size={13} />
+          <RefreshCw size={14} />
           {t('dashboard.refresh')}
         </button>
       </div>
@@ -205,7 +210,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
           gap: '16px',
-          marginBottom: '28px',
+          marginBottom: '24px',
         }}
       >
         {/* Total Servers */}
@@ -214,18 +219,16 @@ export const Dashboard: React.FC<DashboardProps> = ({
           style={{
             backgroundColor: 'var(--color-surface)',
             border: '1px solid var(--color-border)',
-            borderRadius: '8px',
-            padding: '16px 18px',
+            borderRadius: '12px',
+            padding: '16px 20px',
             cursor: 'pointer',
-            transition: 'border-color 0.15s ease, transform 0.15s ease',
+            transition: 'border-color 0.15s cubic-bezier(0.22, 1, 0.36, 1)',
           }}
           onMouseEnter={(e) => {
             e.currentTarget.style.borderColor = 'var(--color-primary)';
-            e.currentTarget.style.transform = 'translateY(-1px)';
           }}
           onMouseLeave={(e) => {
             e.currentTarget.style.borderColor = 'var(--color-border)';
-            e.currentTarget.style.transform = 'translateY(0)';
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>

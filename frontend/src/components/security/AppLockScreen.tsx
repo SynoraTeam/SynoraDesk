@@ -476,12 +476,12 @@ export const AppLockScreen: React.FC = () => {
           maxWidth: '400px',
           backgroundColor: 'var(--color-surface)',
           border: '1px solid var(--color-border)',
-          borderRadius: '20px',
-          padding: '36px 30px',
+          borderRadius: '16px',
+          padding: '32px',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
-          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5), 0 0 40px var(--color-primary-glow)',
+          boxShadow: '0 8px 24px rgba(0, 0, 0, 0.28)',
         }}
       >
         {/* App Logo & Branding */}
@@ -489,13 +489,13 @@ export const AppLockScreen: React.FC = () => {
           <img
             src={logo}
             alt="SynoraDesk"
-            style={{ width: '44px', height: '44px', objectFit: 'cover' }}
+            style={{ width: '40px', height: '40px', objectFit: 'cover' }}
           />
           <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <span style={{ fontSize: '18px', fontWeight: 800, color: 'var(--color-text)', letterSpacing: '-0.02em' }}>
+            <span style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-text)' }}>
               SynoraDesk
             </span>
-            <span style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>
+            <span style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>
               {t('security.appLockedTitle') || 'Ứng dụng đã bị khóa'}
             </span>
           </div>
@@ -544,11 +544,12 @@ export const AppLockScreen: React.FC = () => {
             <div
               style={{
                 fontSize: '28px',
-                fontWeight: 800,
+                fontWeight: 600,
                 fontFamily: 'var(--font-mono, monospace)',
+                fontVariantNumeric: 'tabular-nums',
                 color: 'var(--color-error)',
-                letterSpacing: '0.08em',
-                marginBottom: '6px',
+                letterSpacing: '0.04em',
+                marginBottom: '8px',
               }}
             >
               {formatLockoutTime(remainingLockoutSeconds)}

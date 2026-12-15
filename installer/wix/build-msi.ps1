@@ -51,7 +51,7 @@ if (-not (Test-Path $sourceExe)) {
     exit 1
 }
 
-$outputMsi = "$projectRoot\build\bin\SynoraDesk-Installer-v1.06A-x64.msi"
+$outputMsi = "$projectRoot\build\bin\SynoraDesk-Installer-v1.07A-x64.msi"
 $wxsFile = "$scriptDir\Package.wxs"
 
 Write-Host "[*] Compiling MSI package with WiX v7..." -ForegroundColor Yellow

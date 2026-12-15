@@ -1,7 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
-import Editor, { loader } from '@monaco-editor/react';
-// @ts-ignore
-import * as monaco from 'monaco-editor';
+import React, { Suspense, lazy, useState, useEffect, useRef } from 'react';
 import {
   FileCode2,
   Save,
@@ -15,15 +12,19 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
+import { loadMonacoLazy, trackEditorMount } from '../../utils/monacoSetup';
+import { classifyFileSize } from '../../utils/fileThresholds';
 
-// Configure Monaco to load 100% locally from bundled node_modules
-loader.config({ monaco });
+const LazyEditor = lazy(() => import('@monaco-editor/react'));
 
 interface PteroMonacoEditorProps {
   fileName: string;
+  filePath?: string;
+  fileSize?: number;
   initialValue: string;
   isSaving: boolean;
   onSave: (content: string) => Promise<void> | void;
+  onDirtyChange?: (dirty: boolean) => void;
   onClose: () => void;
   onOpenNewTab?: () => void;
   isModal?: boolean;
@@ -117,46 +118,116 @@ const SUPPORTED_LANGUAGES = [
 
 export const PteroMonacoEditor: React.FC<PteroMonacoEditorProps> = ({
   fileName,
+  filePath,
+  fileSize = 0,
   initialValue,
   isSaving,
   onSave,
+  onDirtyChange,
   onClose,
   onOpenNewTab,
   isModal = true,
 }) => {
   const { t } = useI18n();
-  const [content, setContent] = useState(initialValue);
+  const effectiveSize = fileSize || initialValue.length;
+  const sizePolicy = classifyFileSize(effectiveSize);
+  const contentRef = useRef(initialValue);
+  const [monacoReady, setMonacoReady] = useState(false);
   const [language, setLanguage] = useState(() => detectLanguage(fileName));
-  const [wordWrap, setWordWrap] = useState<'on' | 'off'>('on');
-  const [minimap, setMinimap] = useState(true);
+  const [wordWrap, setWordWrap] = useState<'on' | 'off'>(() => (sizePolicy.disableWordWrap ? 'off' : 'on'));
+  const [minimap, setMinimap] = useState(() => !sizePolicy.disableMinimap);
   const [isSaved, setIsSaved] = useState(true);
+  const [lineCount, setLineCount] = useState(1);
+  const [charCount, setCharCount] = useState(initialValue.length);
   const [showUnsavedPrompt, setShowUnsavedPrompt] = useState(false);
   const editorRef = useRef<any>(null);
+  const untrackMountRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    loadMonacoLazy().then(() => {
+      if (active) setMonacoReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    contentRef.current = initialValue;
+    setCharCount(initialValue.length);
+    setIsSaved(true);
+    onDirtyChange?.(false);
+    if (editorRef.current) {
+      const model = editorRef.current.getModel();
+      if (model && model.getValue() !== initialValue) {
+        model.setValue(initialValue);
+      }
+      if (model) setLineCount(model.getLineCount());
+    }
+  }, [initialValue, fileName]);
 
   // Update language when file name changes
   useEffect(() => {
     setLanguage(detectLanguage(fileName));
   }, [fileName]);
 
+  const handleSave = async () => {
+    const latest = editorRef.current ? editorRef.current.getValue() : contentRef.current;
+    await onSave(latest);
+    contentRef.current = latest;
+    setIsSaved(true);
+    onDirtyChange?.(false);
+  };
+
+  const handleSaveRef = useRef(handleSave);
+  handleSaveRef.current = handleSave;
+
+  useEffect(() => {
+    return () => {
+      if (untrackMountRef.current) {
+        untrackMountRef.current();
+        untrackMountRef.current = null;
+      }
+      if (editorRef.current) {
+        const model = editorRef.current.getModel?.();
+        editorRef.current.dispose?.();
+        if (model && !model.isDisposed?.()) {
+          model.dispose?.();
+        }
+        editorRef.current = null;
+      }
+    };
+  }, []);
+
   const handleEditorDidMount = (editor: any, monacoInstance: any) => {
     editorRef.current = editor;
+    untrackMountRef.current = trackEditorMount();
+    const model = editor.getModel?.();
+    if (model) {
+      setLineCount(model.getLineCount());
+    }
 
-    // Add Ctrl+S / Cmd+S save command directly in Monaco
+    // Add Ctrl+S / Cmd+S save command using ref to avoid stale closure
     editor.addCommand(monacoInstance.KeyMod.CtrlCmd | monacoInstance.KeyCode.KeyS, () => {
-      handleSave();
+      void handleSaveRef.current().catch(() => {});
     });
 
     editor.focus();
   };
 
   const handleChange = (value: string | undefined) => {
-    setContent(value ?? '');
-    setIsSaved(false);
-  };
-
-  const handleSave = async () => {
-    await onSave(content);
-    setIsSaved(true);
+    const next = value ?? '';
+    contentRef.current = next;
+    setCharCount(next.length);
+    const model = editorRef.current?.getModel?.();
+    if (model) {
+      setLineCount(model.getLineCount());
+    }
+    if (isSaved) {
+      setIsSaved(false);
+      onDirtyChange?.(true);
+    }
   };
 
   const handleRequestClose = () => {
@@ -168,19 +239,20 @@ export const PteroMonacoEditor: React.FC<PteroMonacoEditorProps> = ({
   };
 
   const handleSaveAndClose = async () => {
-    await handleSave();
-    setShowUnsavedPrompt(false);
-    onClose();
+    try {
+      await handleSave();
+      setShowUnsavedPrompt(false);
+      onClose();
+    } catch {
+      // Keep prompt/editor open so user never loses unsaved edits on save failure
+    }
   };
 
   const handleDiscardAndClose = () => {
     setShowUnsavedPrompt(false);
+    onDirtyChange?.(false);
     onClose();
   };
-
-  // Line count & char count stats
-  const lineCount = content.split('\n').length;
-  const charCount = content.length;
 
   const editorContainer = (
     <div
@@ -478,31 +550,39 @@ export const PteroMonacoEditor: React.FC<PteroMonacoEditorProps> = ({
 
         {/* Monaco Editor Container */}
         <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-          <Editor
-            height="100%"
-            language={language}
-            theme="vs-dark"
-            value={content}
-            onChange={handleChange}
-            onMount={handleEditorDidMount}
-            options={{
-              fontSize: 13,
-              fontFamily: "'JetBrains Mono', 'Cascadia Code', Consolas, monospace",
-              fontLigatures: true,
-              tabSize: 2,
-              minimap: { enabled: minimap },
-              wordWrap: wordWrap,
-              scrollBeyondLastLine: false,
-              automaticLayout: true,
-              renderWhitespace: 'selection',
-              smoothScrolling: true,
-              cursorBlinking: 'smooth',
-              cursorSmoothCaretAnimation: 'on',
-              lineNumbers: 'on',
-              folding: true,
-              bracketPairColorization: { enabled: true },
-            }}
-          />
+          {monacoReady ? (
+            <Suspense fallback={<div style={{ padding: '24px', color: 'var(--color-text-muted)' }}>Đang tải trình soạn thảo...</div>}>
+              <LazyEditor
+                height="100%"
+                path={filePath || fileName}
+                language={language}
+                theme="vs-dark"
+                defaultValue={initialValue}
+                onChange={handleChange}
+                onMount={handleEditorDidMount}
+                options={{
+                  fontSize: 13,
+                  fontFamily: "'JetBrains Mono', 'Cascadia Code', Consolas, monospace",
+                  fontLigatures: !sizePolicy.disableMinimap,
+                  tabSize: 2,
+                  minimap: { enabled: minimap },
+                  wordWrap: wordWrap,
+                  scrollBeyondLastLine: false,
+                  automaticLayout: true,
+                  renderWhitespace: 'selection',
+                  smoothScrolling: !sizePolicy.disableWordWrap,
+                  cursorBlinking: sizePolicy.disableWordWrap ? 'solid' : 'smooth',
+                  cursorSmoothCaretAnimation: sizePolicy.disableMinimap ? 'off' : 'on',
+                  lineNumbers: 'on',
+                  folding: !sizePolicy.disableWordWrap,
+                  bracketPairColorization: { enabled: !sizePolicy.disableColorization },
+                  largeFileOptimizations: true,
+                }}
+              />
+            </Suspense>
+          ) : (
+            <div style={{ padding: '24px', color: 'var(--color-text-muted)' }}>Đang khởi tạo trình soạn thảo...</div>
+          )}
         </div>
 
         {/* Monaco Status Bar */}

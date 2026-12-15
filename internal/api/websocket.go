@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
+	"math/rand"
 	"net/http"
 	"sync"
 	"time"
@@ -45,6 +46,7 @@ type ServerWebSocket struct {
 	logger         zerolog.Logger
 	conn           *websocket.Conn
 	mu             sync.Mutex
+	writeMu        sync.Mutex
 	ctx            context.Context
 	cancel         context.CancelFunc
 	closed         bool
@@ -103,7 +105,10 @@ func (sws *ServerWebSocket) Close() {
 	}
 
 	if sws.conn != nil {
+		sws.writeMu.Lock()
+		_ = sws.conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
 		_ = sws.conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""))
+		sws.writeMu.Unlock()
 		_ = sws.conn.Close()
 		sws.conn = nil
 	}
@@ -137,9 +142,11 @@ func (sws *ServerWebSocket) RequestStats() error {
 
 func (sws *ServerWebSocket) sendEvent(event string, args []interface{}) error {
 	sws.mu.Lock()
-	defer sws.mu.Unlock()
+	conn := sws.conn
+	closed := sws.closed
+	sws.mu.Unlock()
 
-	if sws.conn == nil {
+	if closed || conn == nil {
 		return fmt.Errorf("websocket is not connected")
 	}
 
@@ -147,10 +154,22 @@ func (sws *ServerWebSocket) sendEvent(event string, args []interface{}) error {
 		Event: event,
 		Args:  args,
 	}
-	return sws.conn.WriteJSON(payload)
+	sws.writeMu.Lock()
+	defer sws.writeMu.Unlock()
+	_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	return conn.WriteJSON(payload)
 }
 
 func (sws *ServerWebSocket) runLoop() {
+	const (
+		minBackoff = 2 * time.Second
+		maxBackoff = 30 * time.Second
+	)
+	backoff := sws.reconnectDelay
+	if backoff <= 0 {
+		backoff = minBackoff
+	}
+
 	for {
 		select {
 		case <-sws.ctx.Done():
@@ -159,6 +178,14 @@ func (sws *ServerWebSocket) runLoop() {
 		}
 
 		err := sws.connectAndRead()
+
+		sws.mu.Lock()
+		isClosed := sws.closed || sws.ctx.Err() != nil
+		sws.mu.Unlock()
+		if isClosed {
+			return
+		}
+
 		if err != nil {
 			sws.logger.Warn().Err(err).Msg("WebSocket disconnected, reconnecting...")
 			if sws.listener != nil {
@@ -166,24 +193,31 @@ func (sws *ServerWebSocket) runLoop() {
 			}
 		}
 
-		sws.mu.Lock()
-		if sws.closed {
-			sws.mu.Unlock()
-			return
+		// Exponential backoff with +/-25% jitter
+		jitterFactor := 0.75 + rand.Float64()*0.5
+		wait := time.Duration(float64(backoff) * jitterFactor)
+		if backoff < maxBackoff {
+			backoff *= 2
+			if backoff > maxBackoff {
+				backoff = maxBackoff
+			}
 		}
-		sws.mu.Unlock()
 
 		select {
 		case <-sws.ctx.Done():
 			return
-		case <-time.After(sws.reconnectDelay):
+		case <-time.After(wait):
 			// Refresh token before reconnecting
 			if sws.refresher != nil {
-				if auth, err := sws.refresher(sws.ctx); err == nil && auth != nil {
+				refreshCtx, cancel := context.WithTimeout(sws.ctx, 15*time.Second)
+				auth, rErr := sws.refresher(refreshCtx)
+				cancel()
+				if rErr == nil && auth != nil {
 					sws.mu.Lock()
 					sws.socketURL = auth.Socket
 					sws.token = auth.Token
 					sws.mu.Unlock()
+					backoff = minBackoff
 				}
 			}
 		}
@@ -227,13 +261,17 @@ func (sws *ServerWebSocket) connectAndRead() error {
 		sws.mu.Unlock()
 	}()
 
-	// Authenticate immediately with the JWT token
+	// Authenticate immediately with the JWT token under writeMu
 	authPayload := WSEvent{
 		Event: "auth",
 		Args:  []interface{}{token},
 	}
-	if err := conn.WriteJSON(authPayload); err != nil {
-		return fmt.Errorf("failed to send auth: %w", err)
+	sws.writeMu.Lock()
+	_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	authErr := conn.WriteJSON(authPayload)
+	sws.writeMu.Unlock()
+	if authErr != nil {
+		return fmt.Errorf("failed to send auth: %w", authErr)
 	}
 
 	// Read messages

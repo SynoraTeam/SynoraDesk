@@ -259,7 +259,7 @@ export function App() {
         }
       }),
     ]).finally(() => {
-      finishSplash('Hoàn tất khởi động!');
+      finishSplash('Sẵn sàng');
     });
 
     // Start normal periodic ping loop while unlocked

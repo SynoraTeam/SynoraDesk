@@ -16,12 +16,13 @@ import {
   User,
   Terminal,
 } from 'lucide-react';
-import { usePanelStore, Panel, PanelInput } from '../stores/panelStore';
+import { usePanelStore, Panel, PanelInput, PanelAPIVersion } from '../stores/panelStore';
 import { useUIStore } from '../stores/uiStore';
 import { useI18n } from '../i18n';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { EmptyState } from '../components/common/EmptyState';
 import { PanelFavicon } from '../components/common/PanelFavicon';
+import { VersionBadge } from '../components/common/VersionBadge';
 import { ClientAccountManager, AccountSubTab } from '../components/account/ClientAccountManager';
 
 interface PanelModalProps {
@@ -43,6 +44,7 @@ export const PanelModal: React.FC<PanelModalProps> = ({
 
   const [name, setName] = useState(panelToEdit?.name || '');
   const [url, setUrl] = useState(panelToEdit?.url || '');
+  const [apiVersion, setApiVersion] = useState<PanelAPIVersion>(panelToEdit?.apiVersion || 'auto');
   const [clientKey, setClientKey] = useState('');
   const [appKey, setAppKey] = useState('');
   const [loading, setLoading] = useState(false);
@@ -52,11 +54,13 @@ export const PanelModal: React.FC<PanelModalProps> = ({
     if (panelToEdit) {
       setName(panelToEdit.name);
       setUrl(panelToEdit.url);
+      setApiVersion(panelToEdit.apiVersion || 'auto');
       setClientKey('');
       setAppKey('');
     } else {
       setName('');
       setUrl('');
+      setApiVersion('auto');
       setClientKey('');
       setAppKey('');
     }
@@ -78,6 +82,7 @@ export const PanelModal: React.FC<PanelModalProps> = ({
     const input: PanelInput = {
       name: name.trim(),
       url: url.trim(),
+      apiVersion,
       clientApiKey: clientKey.trim() || undefined,
       appApiKey: appKey.trim() || undefined,
     };
@@ -239,6 +244,69 @@ export const PanelModal: React.FC<PanelModalProps> = ({
               />
               <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginTop: '4px', display: 'block' }}>
                 {t('account.panelUrlHelp')}
+              </span>
+            </div>
+
+            {/* Pterodactyl API Version Selector */}
+            <div>
+              <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '6px', color: 'var(--color-text-secondary)' }}>
+                {t('account.apiVersionLabel')}
+              </label>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(3, 1fr)',
+                  gap: '6px',
+                  padding: '4px',
+                  borderRadius: '8px',
+                  backgroundColor: 'var(--color-bg)',
+                  border: '1px solid var(--color-border)',
+                }}
+              >
+                {(
+                  [
+                    { value: 'auto', label: t('account.apiVersionAuto') },
+                    { value: 'v1', label: 'API v1 (1.x)' },
+                    { value: 'v2', label: 'API v2 (2.x)' },
+                  ] as const
+                ).map((opt) => {
+                  const selected = apiVersion === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setApiVersion(opt.value)}
+                      style={{
+                        height: '30px',
+                        borderRadius: '6px',
+                        border: selected
+                          ? opt.value === 'v2'
+                            ? '1px solid rgba(139, 92, 246, 0.55)'
+                            : '1px solid var(--color-primary)'
+                          : '1px solid transparent',
+                        backgroundColor: selected
+                          ? opt.value === 'v2'
+                            ? 'rgba(139, 92, 246, 0.16)'
+                            : 'var(--color-primary-muted)'
+                          : 'transparent',
+                        color: selected
+                          ? opt.value === 'v2'
+                            ? '#A78BFA'
+                            : 'var(--color-primary-light)'
+                          : 'var(--color-text-secondary)',
+                        fontSize: '12px',
+                        fontWeight: selected ? 600 : 500,
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginTop: '4px', display: 'block' }}>
+                {t('account.apiVersionHelp')}
               </span>
             </div>
 
@@ -586,6 +654,7 @@ export const PanelManager: React.FC<{ onOpenModal: () => void }> = ({ onOpenModa
             return (
               <div
                 key={p.id}
+                className="card-hover-interactive"
                 style={{
                   backgroundColor: 'var(--color-surface)',
                   border: `1px solid ${isActive ? 'var(--color-primary)' : 'var(--color-border)'}`,
@@ -616,10 +685,11 @@ export const PanelManager: React.FC<{ onOpenModal: () => void }> = ({ onOpenModa
                       <PanelFavicon url={p.url} name={p.name} size={22} />
                     </div>
                     <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                         <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--color-text)' }}>
                           {p.name}
                         </h3>
+                        <VersionBadge panel={p} compact />
                         {isActive && (
                           <span
                             style={{
@@ -787,7 +857,7 @@ export const PanelManager: React.FC<{ onOpenModal: () => void }> = ({ onOpenModa
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', overflow: 'hidden' }}>
                       <User size={13} color="var(--color-primary-light)" />
                       <div style={{ overflow: 'hidden' }}>
-                        <span style={{ fontWeight: 600, color: '#FFFFFF' }}>{panelAccounts[p.id].username}</span>
+                        <span style={{ fontWeight: 600, color: 'var(--color-text)' }}>{panelAccounts[p.id].username}</span>
                         <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginLeft: '4px' }}>
                           ({panelAccounts[p.id].email})
                         </span>
@@ -830,6 +900,12 @@ export const PanelManager: React.FC<{ onOpenModal: () => void }> = ({ onOpenModa
                     {result.clientApi && (
                       <div style={{ color: 'var(--color-success)' }}>
                         ✓ Client API OK {result.accountName && `(User: ${result.accountName})`}
+                      </div>
+                    )}
+                    {result.version && (
+                      <div style={{ color: 'var(--color-text-secondary)', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <span>Panel:</span>
+                        <VersionBadge version={result.version} apiVersion={result.apiVersion} isV2={result.isV2} compact />
                       </div>
                     )}
                     {result.appApi && (

@@ -8,6 +8,7 @@ import { PaginationBar } from '../../components/admin/PaginationBar';
 import { AdminModal } from '../../components/admin/AdminModal';
 import { TableSkeleton } from '../../components/common/LoadingSkeleton';
 import { EmptyState } from '../../components/common/EmptyState';
+import { VersionBadge } from '../../components/common/VersionBadge';
 import { adminListEggs, adminListNests, parseBackendError } from '../../services/adminApi';
 import { AdminEgg, AdminNest, PaginationMeta, ParsedAPIError } from '../../types/admin';
 
@@ -96,6 +97,33 @@ export const AdminNests: React.FC<AdminNestsProps> = ({
             </button>
           }
         />
+
+        {activePanel?.isV2 && (
+          <div
+            style={{
+              marginBottom: '14px',
+              padding: '14px 16px',
+              borderRadius: '8px',
+              border: '1px solid rgba(139, 92, 246, 0.35)',
+              backgroundColor: 'rgba(139, 92, 246, 0.08)',
+              display: 'flex',
+              alignItems: 'flex-start',
+              justifyContent: 'space-between',
+              gap: '12px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', maxWidth: '760px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13.5px', fontWeight: 600, color: 'var(--color-text)' }}>
+                <VersionBadge panel={activePanel} compact />
+                <span>{t('admin.nestsV2DeprecatedTitle')}</span>
+              </div>
+              <p style={{ margin: 0, fontSize: '12.5px', color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
+                {t('admin.nestsV2DeprecatedDesc')}
+              </p>
+            </div>
+          </div>
+        )}
 
         <div style={{ marginBottom: '14px', padding: '10px 14px', borderRadius: '4px', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-surface)', fontSize: '12.5px', color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Info size={14} color="var(--color-info)" />

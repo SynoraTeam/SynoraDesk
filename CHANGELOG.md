@@ -2,6 +2,21 @@
 
 All notable changes to **SynoraDesk** are documented in this file.
 
+## [1.07A] - 2026-12-15
+
+### Added
+- Full **Pterodactyl API v2** integration with automatic version & protocol detection (`v1` vs `v2`) via response headers, structural endpoint probing (`/api/application/eggs` vs `/api/application/nests`), and HTML metadata, plus manual override (`Auto` / `API v1` / `API v2`) in Panel settings.
+- Direct flat Eggs catalog (`AdminListAllEggs`, `/api/application/eggs`) and Tags API (`AdminListTags`, `/api/application/tags`) for Pterodactyl v2 panels with graceful v1 fallback.
+- Unified `<VersionBadge />` component displaying Pterodactyl API generation (`API v2` / `API v1`) and detected panel version across StatusBar, TopBar, Sidebar, Dashboard, Panel Manager, and Admin Overview.
+- High-throughput streaming file engine (`file_engine.go`, `LargeFilePreview.tsx`), bounded console ring buffer (`consoleBuffer.ts`), and resource manager (`internal/resource/`).
+
+### Changed
+- Refactored monolithic `app.go` (4,240 lines → 357 lines) into 9 focused domain files (`app.go`, `app_security.go`, `app_panels.go`, `app_servers.go`, `app_files.go`, `app_admin.go`, `app_console.go`, `app_settings.go`, `app_diagnostics.go`) with shared `requireClientAPI()` / `requireAppAPI()` helpers.
+- Polished desktop UI styling: refined card hover elevation, dark/light theme API v1/v2 badges, crisp focus rings, table row hover states, and fixed light-mode account text contrast in Panel Manager.
+- Updated `ProbePermissions` to probe `/eggs` independently so Admin Eggs remains unlocked on Pterodactyl v2 panels.
+
+---
+
 ## [1.06A] - 2026-11-28
 
 ### Added

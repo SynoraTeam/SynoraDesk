@@ -5,12 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
-	"mime/multipart"
-	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"pterodesk/internal/security"
 )
@@ -41,6 +37,21 @@ func NewClientAPI(baseURL, token string) *ClientAPI {
 func (c *ClientAPI) UpdateCredentials(baseURL, token string) {
 	c.http.SetBaseURL(fmt.Sprintf("%s/api/client", baseURL))
 	c.http.SetToken(token)
+}
+
+// SetAPIVersion configures the Pterodactyl API version mode ("auto", "v1", "v2")
+func (c *ClientAPI) SetAPIVersion(version string) {
+	if c.http != nil {
+		c.http.SetAPIVersion(version)
+	}
+}
+
+// GetAPIVersion returns the configured Pterodactyl API version mode
+func (c *ClientAPI) GetAPIVersion() string {
+	if c.http == nil {
+		return "auto"
+	}
+	return c.http.GetAPIVersion()
 }
 
 // GetLastLatencyMs returns the roundtrip latency of the last request
@@ -638,68 +649,7 @@ func (c *ClientAPI) PullFile(ctx context.Context, identifier, directory, remoteU
 
 // UploadFileDirect performs a multipart/form-data upload to Wings using the presigned upload URL
 func (c *ClientAPI) UploadFileDirect(ctx context.Context, identifier, directory, filename string, data []byte) error {
-	uploadURL, err := c.GetFileUploadURL(ctx, identifier)
-	if err != nil {
-		return fmt.Errorf("failed to get upload URL: %w", err)
-	}
-
-	parsedUpload, err := security.ValidateHTTPURL(uploadURL, false)
-	if err != nil {
-		return fmt.Errorf("unsafe upload URL: %w", err)
-	}
-
-	targetURL := parsedUpload.String()
-	if directory != "" && directory != "/" {
-		q := parsedUpload.Query()
-		q.Set("directory", directory)
-		parsedUpload.RawQuery = q.Encode()
-		targetURL = parsedUpload.String()
-	}
-
-	var buf bytes.Buffer
-	writer := multipart.NewWriter(&buf)
-	part, err := writer.CreateFormFile("files", filename)
-	if err != nil {
-		return fmt.Errorf("failed to create multipart form: %w", err)
-	}
-	if _, err := part.Write(data); err != nil {
-		return fmt.Errorf("failed to write multipart payload: %w", err)
-	}
-	if err := writer.Close(); err != nil {
-		return fmt.Errorf("failed to close multipart writer: %w", err)
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, &buf)
-	if err != nil {
-		return fmt.Errorf("failed to create upload request: %w", err)
-	}
-	req.Header.Set("Content-Type", writer.FormDataContentType())
-
-	httpClient := &http.Client{
-		Timeout: 60 * time.Second,
-		CheckRedirect: func(r *http.Request, via []*http.Request) error {
-			if len(via) >= 3 {
-				return fmt.Errorf("too many redirects")
-			}
-			if len(via) > 0 && strings.EqualFold(via[0].URL.Scheme, "https") && !strings.EqualFold(r.URL.Scheme, "https") {
-				return fmt.Errorf("refusing HTTPS downgrade redirect")
-			}
-			_, err := security.ValidateHTTPURL(r.URL.String(), false)
-			return err
-		},
-	}
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("file upload request failed: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
-		return fmt.Errorf("upload returned status %d: %s", resp.StatusCode, string(respBody))
-	}
-
-	return nil
+	return c.UploadFileFromReader(ctx, identifier, directory, filename, bytes.NewReader(data), int64(len(data)), nil)
 }
 
 // --- Databases ---

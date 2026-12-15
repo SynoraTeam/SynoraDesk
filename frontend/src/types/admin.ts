@@ -242,6 +242,14 @@ export interface CreateLocationInput {
   long: string;
 }
 
+export interface AdminTag {
+  id: number;
+  name: string;
+  description?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export interface AdminNest {
   id: number;
   uuid: string;
@@ -272,6 +280,8 @@ export interface AdminEgg {
   docker_image: string;
   docker_images?: Record<string, string>;
   startup: string;
+  tags?: string[];
+  features?: string[];
   config?: {
     files?: unknown;
     startup?: unknown;

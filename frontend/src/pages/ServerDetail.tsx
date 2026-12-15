@@ -76,7 +76,8 @@ import {
   ClipboardPaste,
   Link,
 } from 'lucide-react';
-import { ColorizedLine, ConsoleToolbar, getLogLineEntries } from '../components/common/ConsoleViewer';
+import { ConsoleToolbar, VirtualizedConsole } from '../components/common/ConsoleViewer';
+import { ConsoleChunkParser, ConsoleRingBuffer } from '../utils/consoleBuffer';
 import { ServerSectionHeader } from '../components/server/ServerSectionHeader';
 import { ServerSettingsTab } from '../components/server/settings/ServerSettingsTab';
 import { PteroMonacoEditor } from '../components/common/PteroMonacoEditor';
@@ -202,14 +203,72 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
   const [reinstallConfirmInput, setReinstallConfirmInput] = useState('');
   const [reinstalling, setReinstalling] = useState(false);
 
-  const [consoleLines, setConsoleLines] = useState<string[]>(() => [
-    t('console.connecting'),
-    t('console.loadingState'),
-  ]);
+  const consoleBufferRef = useRef<ConsoleRingBuffer | null>(null);
+  if (!consoleBufferRef.current) {
+    const buf = new ConsoleRingBuffer(20_000);
+    buf.appendBatch([t('console.connecting'), t('console.loadingState')]);
+    consoleBufferRef.current = buf;
+  }
+  const [consoleVersion, setConsoleVersion] = useState(0);
+  const [consolePaused, setConsolePaused] = useState(false);
+  const consolePausedRef = useRef(false);
+  const pausedPendingRef = useRef<string[]>([]);
+  const [pausedPendingCount, setPausedPendingCount] = useState(0);
   const consolePendingRef = useRef<string[]>([]);
-  const consoleCurrentLineRef = useRef('');
-  const consoleHasLiveLineRef = useRef(false);
+  const consoleParserRef = useRef<ConsoleChunkParser>(new ConsoleChunkParser());
   const consoleFlushFrameRef = useRef<number | null>(null);
+
+  const appendConsoleLines = (lines: string[], liveLine: string | null = null) => {
+    if (consolePausedRef.current) {
+      if (lines.length > 0) {
+        const pending = pausedPendingRef.current;
+        pending.push(...lines);
+        if (pending.length > 5000) {
+          const overflow = pending.length - 5000;
+          pending.splice(0, overflow);
+          consoleBufferRef.current?.addDropped(overflow);
+        }
+        setPausedPendingCount(pending.length);
+      }
+      return;
+    }
+    consoleBufferRef.current?.appendBatch(lines, liveLine);
+    setConsoleVersion((v) => v + 1);
+  };
+
+  const handleToggleConsolePause = () => {
+    const next = !consolePausedRef.current;
+    consolePausedRef.current = next;
+    setConsolePaused(next);
+    if (!next && pausedPendingRef.current.length > 0) {
+      const queued = pausedPendingRef.current.splice(0);
+      setPausedPendingCount(0);
+      consoleBufferRef.current?.appendBatch(queued, null);
+      setConsoleVersion((v) => v + 1);
+    }
+  };
+
+  const handleClearConsole = React.useCallback(() => {
+    consoleBufferRef.current?.clear();
+    consoleParserRef.current.reset();
+    pausedPendingRef.current = [];
+    setPausedPendingCount(0);
+    setConsoleVersion((v) => v + 1);
+  }, []);
+
+  const handleExportConsoleTxt = React.useCallback(() => {
+    const buf = consoleBufferRef.current;
+    if (!buf) return;
+    const blob = buf.exportAsBlob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(server?.name || identifier).replace(/[^a-zA-Z0-9._-]/g, '_')}-console.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }, [identifier, server?.name]);
   const [commandInput, setCommandInput] = useState('');
   const [optimisticState, setOptimisticState] = useState<string | null>(null);
   const [powerDialog, setPowerDialog] = useState<'start' | 'stop' | 'restart' | 'kill' | null>(null);
@@ -234,21 +293,12 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
     setTempDraft('');
   }, [identifier]);
 
-  // Console auto-scroll & scrolling state
+  // Console auto-scroll state (managed by VirtualizedConsole)
   const [autoScroll, setAutoScroll] = useState(true);
-  const consoleContainerRef = useRef<HTMLDivElement>(null);
-  const consoleEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
-    const container = consoleContainerRef.current;
-    if (container) container.scrollTop = container.scrollHeight;
     setAutoScroll(true);
-  };
-
-  const handleConsoleScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
-    const isAtBottom = scrollHeight - scrollTop - clientHeight < 50;
-    setAutoScroll(isAtBottom);
+    setConsoleVersion((v) => v + 1);
   };
 
   const clipboard = useFileClipboard();
@@ -486,46 +536,23 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
     if (runtime?.EventsOn) {
       cancelConsole = runtime.EventsOn(`server:console:${identifier}`, (payload: string | string[]) => {
         const chunks = Array.isArray(payload) ? payload : [payload];
-        consolePendingRef.current.push(...chunks);
+        const pending = consolePendingRef.current;
+        for (let i = 0; i < chunks.length; i++) {
+          pending.push(chunks[i]);
+        }
+        if (pending.length > 4096) {
+          const overflow = pending.length - 4096;
+          pending.splice(0, overflow);
+          consoleBufferRef.current?.addDropped(overflow);
+        }
         if (consoleFlushFrameRef.current !== null) return;
         const flush = () => {
           consoleFlushFrameRef.current = null;
-          const chunks = consolePendingRef.current.splice(0);
-          if (!chunks.length) return;
-          const completed: string[] = [];
-          for (const chunk of chunks) {
-            for (let i = 0; i < chunk.length; i++) {
-              const char = chunk[i];
-              if (char === '\r') {
-                if (i + 1 < chunk.length && chunk[i + 1] === '\n') {
-                  // CRLF newline sequence: do not wipe line buffer, upcoming \n will commit it.
-                  continue;
-                }
-                // Standalone CR: Progress bars and package managers use CR to redraw one row.
-                consoleCurrentLineRef.current = '';
-              } else if (char === '\n') {
-                completed.push(consoleCurrentLineRef.current);
-                consoleCurrentLineRef.current = '';
-              } else if (char !== '\0') {
-                consoleCurrentLineRef.current += char;
-              }
-            }
-            // Wings emits console output as logical log entries. Keep that
-            // boundary while allowing CR-terminated progress updates to redraw.
-            if (chunk.length > 0 && !chunk.endsWith('\n') && !chunk.endsWith('\r')) {
-              completed.push(consoleCurrentLineRef.current);
-              consoleCurrentLineRef.current = '';
-            }
-          }
-          const hasLiveLine = consoleCurrentLineRef.current.length > 0;
-          if (completed.length || hasLiveLine || consoleHasLiveLineRef.current) {
-            setConsoleLines((prev) => {
-              const base = consoleHasLiveLineRef.current ? prev.slice(0, -1) : prev;
-              const next = [...base, ...completed];
-              if (hasLiveLine) next.push(consoleCurrentLineRef.current);
-              return next.slice(-1000);
-            });
-            consoleHasLiveLineRef.current = hasLiveLine;
+          const batch = consolePendingRef.current.splice(0);
+          if (!batch.length) return;
+          const { completed, liveLine } = consoleParserRef.current.pushChunks(batch);
+          if (completed.length > 0 || liveLine !== null) {
+            appendConsoleLines(completed, liveLine);
           }
           if (consolePendingRef.current.length) {
             consoleFlushFrameRef.current = window.requestAnimationFrame(flush);
@@ -596,20 +623,16 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
         consoleFlushFrameRef.current = null;
       }
       consolePendingRef.current = [];
-      consoleCurrentLineRef.current = '';
-      consoleHasLiveLineRef.current = false;
+      consoleParserRef.current.reset();
       if (app) {
-        app.DisconnectServerConsole();
+        if (app.DisconnectServerConsoleByID) {
+          app.DisconnectServerConsoleByID(identifier);
+        } else {
+          app.DisconnectServerConsole();
+        }
       }
     };
   }, [identifier]);
-
-  // Auto-scroll console to bottom when new logs arrive
-  useEffect(() => {
-    if (autoScroll && activeTab === 'console') {
-      scrollToBottom();
-    }
-  }, [consoleLines.length, autoScroll, activeTab]);
 
   // Close context menu on global click or Escape
   useEffect(() => {
@@ -797,8 +820,7 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
         fetchResources(identifier),
         loadAllocations(),
       ]);
-      setConsoleLines((prev) => [
-        ...prev,
+      appendConsoleLines([
         `[${new Date().toLocaleTimeString()}] Authenticated session established for ${identifier}`,
         `[${new Date().toLocaleTimeString()}] Server container status: sync completed`,
       ]);
@@ -1619,8 +1641,7 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
         setOptimisticState('starting');
       }
       await sendPowerAction(identifier, signal);
-      setConsoleLines((prev) => [
-        ...prev,
+      appendConsoleLines([
         `[${new Date().toLocaleTimeString()}] USER SENT POWER SIGNAL: ${signal.toUpperCase()}`,
       ]);
       fetchResources(identifier);
@@ -1646,7 +1667,7 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
     const cmd = rawCmd.trim();
     if (!cmd) return;
 
-    setConsoleLines((prev) => [...prev, `> ${cmd}`]);
+    appendConsoleLines([`> ${cmd}`]);
     setCommandInput('');
     setHistoryIndex(-1);
     setTempDraft('');
@@ -2394,45 +2415,28 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
             <ConsoleToolbar
               autoScroll={autoScroll}
               onToggleAutoScroll={() => setAutoScroll(!autoScroll)}
-              onClear={() => setConsoleLines([])}
+              onClear={handleClearConsole}
               searchQuery={consoleSearch}
               onSearchChange={setConsoleSearch}
+              paused={consolePaused}
+              pausedPendingCount={pausedPendingCount}
+              onTogglePause={handleToggleConsolePause}
+              onExportTxt={handleExportConsoleTxt}
+              lineCount={consoleBufferRef.current?.length || 0}
+              capacity={consoleBufferRef.current?.capacity || 20000}
             />
 
-            <div
-              ref={consoleContainerRef}
-              onScroll={handleConsoleScroll}
-              className="custom-scrollbar"
-              style={{
-                flex: 1,
-                minHeight: 0,
-                width: '100%',
-                maxWidth: '100%',
-                overflowY: 'auto',
-                overflowX: 'hidden',
-                padding: '16px',
-                wordBreak: 'break-word',
-              }}
-            >
-              {getLogLineEntries(consoleSearch
-                ? consoleLines.filter((l) => l.toLowerCase().includes(consoleSearch.toLowerCase()))
-                : consoleLines
-              ).map(({ line, key }) => (
-                <div
-                  key={key}
-                  style={{
-                    minHeight: '18px',
-                    padding: '1px 0',
-                    width: '100%',
-                    boxSizing: 'border-box',
-                    flexShrink: 0,
-                  }}
-                >
-                  <ColorizedLine line={line} />
-                </div>
-              ))}
-              <div ref={consoleEndRef} />
-            </div>
+            {consoleBufferRef.current && (
+              <VirtualizedConsole
+                buffer={consoleBufferRef.current}
+                version={consoleVersion}
+                searchQuery={consoleSearch}
+                autoScroll={autoScroll}
+                onAutoScrollChange={setAutoScroll}
+                droppedCount={consoleBufferRef.current.droppedCount}
+                padding="16px"
+              />
+            )}
 
             {!autoScroll && (
               <button
@@ -2526,9 +2530,10 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
               serverIdentifier={identifier}
               serverName={server?.name || identifier}
               server={server}
-              consoleLines={consoleLines}
+              consoleBuffer={consoleBufferRef.current ?? undefined}
+              consoleVersion={consoleVersion}
               onSendCommand={executeServerCommand}
-              onClearConsole={() => setConsoleLines([])}
+              onClearConsole={handleClearConsole}
               currentState={currentState}
             />
           </div>
@@ -2965,8 +2970,7 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
                           key={f.name}
                           draggable={!f.isDir}
                           onDragStart={(e) => {
-                            e.dataTransfer.setData('text/plain', f.name);
-                            handleDownloadWithExplorer(filePath, f.name);
+                            e.dataTransfer.setData('text/plain', filePath);
                           }}
                           onContextMenu={(e) => handleContextMenu(e, f)}
                           onClick={() => {
@@ -3163,8 +3167,7 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
                           key={f.name}
                           draggable={!f.isDir}
                           onDragStart={(e) => {
-                            e.dataTransfer.setData('text/plain', f.name);
-                            handleDownloadWithExplorer(filePath, f.name);
+                            e.dataTransfer.setData('text/plain', filePath);
                           }}
                           style={{
                             display: 'grid',

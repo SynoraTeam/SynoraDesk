@@ -4,7 +4,9 @@ import { usePanelStore } from '../../stores/panelStore';
 import { useServerStore } from '../../stores/serverStore';
 import { useSecurityStore } from '../../stores/securityStore';
 import { useI18n } from '../../i18n';
+import { APP_CONFIG } from '../../config/version';
 import { SystemDiagnosticsModal } from '../common/SystemDiagnosticsModal';
+import { VersionBadge } from '../common/VersionBadge';
 
 export const StatusBar: React.FC = () => {
   const { activePanel, panelPingMs, connectionStatus, connectionError, adminPermissions } = usePanelStore();
@@ -53,9 +55,10 @@ export const StatusBar: React.FC = () => {
               ) : (
                 <Wifi size={12} color={connectionStatus === 'connected' ? 'var(--color-success)' : 'var(--color-text-muted)'} />
               )}
-              <span style={{ color: 'var(--color-text-secondary)' }}>
+              <span style={{ color: 'var(--color-text-secondary)', fontWeight: 500 }}>
                 {activePanel.name}
               </span>
+              <VersionBadge panel={activePanel} compact />
               {connectionStatus === 'disconnected' && (
                 <span
                   title={connectionError || 'Không thể kết nối đến máy chủ'}
@@ -187,6 +190,20 @@ export const StatusBar: React.FC = () => {
           <DbIcon size={11} />
           <span>{t('common.sqliteWal')}</span>
         </div>
+
+        <span style={{ color: 'var(--color-border)' }}>|</span>
+
+        <span
+          title={`SynoraDesk v${APP_CONFIG.version}`}
+          style={{
+            fontFamily: 'var(--font-mono)',
+            fontSize: '10px',
+            color: 'var(--color-text-muted)',
+            opacity: 0.85,
+          }}
+        >
+          v{APP_CONFIG.version}
+        </span>
       </div>
 
       <SystemDiagnosticsModal

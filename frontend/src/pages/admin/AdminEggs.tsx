@@ -8,7 +8,8 @@ import { PaginationBar } from '../../components/admin/PaginationBar';
 import { AdminModal } from '../../components/admin/AdminModal';
 import { TableSkeleton } from '../../components/common/LoadingSkeleton';
 import { EmptyState } from '../../components/common/EmptyState';
-import { adminGetEgg, adminListEggs, adminListNests, parseBackendError } from '../../services/adminApi';
+import { VersionBadge } from '../../components/common/VersionBadge';
+import { adminGetEgg, adminListAllEggs, adminListEggs, adminListNests, parseBackendError } from '../../services/adminApi';
 import { AdminEgg, AdminNest, PaginationMeta, ParsedAPIError } from '../../types/admin';
 
 interface AdminEggsProps {
@@ -40,11 +41,33 @@ export const AdminEggs: React.FC<AdminEggsProps> = ({
 
   const [detailEgg, setDetailEgg] = useState<AdminEgg | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [usingV2Flat, setUsingV2Flat] = useState(false);
 
-  const loadNestsAndEggs = async () => {
+  const loadAllEggsV2 = async (targetPage = page, targetPerPage = perPage) => {
     if (!activePanel?.hasAppKey) return;
     setLoading(true);
     setApiError(null);
+    setUsingV2Flat(true);
+    try {
+      const res = await adminListAllEggs({ page: targetPage, perPage: targetPerPage });
+      setEggs(res?.items || []);
+      if (res?.pagination) setPagination(res.pagination);
+    } catch (err) {
+      setApiError(parseBackendError(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadNestsAndEggs = async () => {
+    if (!activePanel?.hasAppKey) return;
+    if (activePanel.isV2) {
+      await loadAllEggsV2(1, perPage);
+      return;
+    }
+    setLoading(true);
+    setApiError(null);
+    setUsingV2Flat(false);
     try {
       const nestRes = await adminListNests({ page: 1, perPage: 100 });
       const nestItems = nestRes?.items || [];
@@ -59,14 +82,24 @@ export const AdminEggs: React.FC<AdminEggsProps> = ({
         setEggs([]);
       }
     } catch (err) {
-      setApiError(parseBackendError(err));
+      const parsed = parseBackendError(err);
+      // If /nests returns 404, fall back seamlessly to Pterodactyl v2 flat /eggs endpoint
+      if (parsed.statusCode === 404) {
+        await loadAllEggsV2(1, perPage);
+        return;
+      }
+      setApiError(parsed);
     } finally {
       setLoading(false);
     }
   };
 
   const loadEggs = async (nestId: number, targetPage = page, targetPerPage = perPage) => {
-    if (!activePanel?.hasAppKey || !nestId) return;
+    if (!activePanel?.hasAppKey) return;
+    if (usingV2Flat || activePanel.isV2 || !nestId) {
+      await loadAllEggsV2(targetPage, targetPerPage);
+      return;
+    }
     setLoading(true);
     setApiError(null);
     try {
@@ -86,13 +119,13 @@ export const AdminEggs: React.FC<AdminEggsProps> = ({
     const onReload = () => loadEggs(selectedNestId, page, perPage);
     window.addEventListener('synora:reload', onReload);
     return () => window.removeEventListener('synora:reload', onReload);
-  }, [activePanel?.id]);
+  }, [activePanel?.id, activePanel?.isV2]);
 
   const openEggDetail = async (egg: AdminEgg) => {
     setDetailEgg(egg);
     setDetailLoading(true);
     try {
-      const full = await adminGetEgg(egg.nest, egg.id);
+      const full = await adminGetEgg(usingV2Flat ? 0 : egg.nest, egg.id);
       setDetailEgg(full);
     } catch {
       // Keep summary if include fails
@@ -113,7 +146,7 @@ export const AdminEggs: React.FC<AdminEggsProps> = ({
             <button
               type="button"
               onClick={() => loadEggs(selectedNestId, page, perPage)}
-              disabled={loading || !selectedNestId}
+              disabled={loading || (!usingV2Flat && !selectedNestId)}
               style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', height: '32px', padding: '0 12px', borderRadius: '4px', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-surface)', color: 'var(--color-text)', fontSize: '12px', cursor: 'pointer' }}
             >
               <RefreshCw size={13} /> {t('admin.refresh')}
@@ -121,33 +154,40 @@ export const AdminEggs: React.FC<AdminEggsProps> = ({
           }
         />
 
-        <div style={{ marginBottom: '14px', padding: '10px 14px', borderRadius: '4px', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-surface)', fontSize: '12.5px', color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Info size={14} color="var(--color-info)" />
-          <span>{t('admin.eggsReadOnlyNote')}</span>
+        <div style={{ marginBottom: '14px', padding: '10px 14px', borderRadius: '6px', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-surface)', fontSize: '12.5px', color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Info size={14} color={usingV2Flat ? '#A78BFA' : 'var(--color-info)'} />
+            <span>{usingV2Flat ? t('admin.eggsV2DirectNote') : t('admin.eggsReadOnlyNote')}</span>
+          </div>
+          {activePanel && <VersionBadge panel={activePanel} compact />}
         </div>
 
-        <div style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)', borderTop: '2px solid var(--color-primary)', borderRadius: '4px', overflow: 'hidden' }}>
+        <div style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)', borderTop: '2px solid var(--color-primary)', borderRadius: '6px', overflow: 'hidden' }}>
           <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--color-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text)' }}>{t('admin.eggsByNest')}</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>{t('admin.nest')}:</span>
-              <select
-                value={selectedNestId}
-                onChange={(e) => {
-                  const nextId = Number(e.target.value);
-                  setSelectedNestId(nextId);
-                  setPage(1);
-                  loadEggs(nextId, 1, perPage);
-                }}
-                style={{ height: '32px', padding: '0 10px', borderRadius: '4px', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-bg)', color: 'var(--color-text)', fontSize: '12.5px' }}
-              >
-                {nests.map((n) => (
-                  <option key={n.id} value={n.id}>
-                    #{n.id} — {n.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-text)' }}>
+              {usingV2Flat ? t('admin.allEggsV2') : t('admin.eggsByNest')}
+            </span>
+            {!usingV2Flat && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>{t('admin.nest')}:</span>
+                <select
+                  value={selectedNestId}
+                  onChange={(e) => {
+                    const nextId = Number(e.target.value);
+                    setSelectedNestId(nextId);
+                    setPage(1);
+                    loadEggs(nextId, 1, perPage);
+                  }}
+                  style={{ height: '32px', padding: '0 10px', borderRadius: '4px', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-bg)', color: 'var(--color-text)', fontSize: '12.5px' }}
+                >
+                  {nests.map((n) => (
+                    <option key={n.id} value={n.id}>
+                      #{n.id} — {n.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
           {apiError && (
