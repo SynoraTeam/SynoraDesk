@@ -127,12 +127,12 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
 
   // Layout & Splitter State
   const [sidebarWidth, setSidebarWidth] = useState<number>(savedState?.sidebarWidth || 250);
-  const [terminalSize, setTerminalSize] = useState<number>(savedState?.terminalSize || 240);
+  const [terminalSize, setTerminalSize] = useState<number>(savedState?.terminalSize || 180);
   const [terminalOrientation, setTerminalOrientation] = useState<'bottom' | 'right'>(
     savedState?.terminalOrientation || 'bottom'
   );
   const [terminalOpen, setTerminalOpen] = useState<boolean>(
-    savedState?.terminalOpen !== undefined ? savedState.terminalOpen : true
+    savedState?.terminalOpen !== undefined ? savedState.terminalOpen : false
   );
   const [isLayoutLocked, setIsLayoutLocked] = useState<boolean>(savedState?.isLayoutLocked || false);
 
@@ -721,13 +721,38 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
     return parts.join('/');
   };
 
+  const getZoomFactor = (): number => {
+    try {
+      const docZoom = (document.documentElement.style as any).zoom;
+      if (docZoom) {
+        const parsed = parseFloat(docZoom);
+        if (!isNaN(parsed) && parsed > 0) return parsed;
+      }
+      const saved = localStorage.getItem('pterodesk_zoom_level');
+      if (saved) {
+        const parsed = parseFloat(saved);
+        if (!isNaN(parsed) && parsed > 0) return parsed;
+      }
+    } catch {
+      // Fallback to 1
+    }
+    return 1;
+  };
+
   const handleNodeContextMenu = (e: React.MouseEvent, node: FileNode) => {
     e.preventDefault();
     e.stopPropagation();
     setSelectedPath(node.path);
     const parent = node.isDir ? node.path : getParentDir(node.path);
-    const x = Math.min(e.clientX, window.innerWidth - 220);
-    const y = Math.min(e.clientY, window.innerHeight - 340);
+    const zoom = getZoomFactor();
+    const clickX = e.clientX / zoom;
+    const clickY = e.clientY / zoom;
+    const viewportW = window.innerWidth / zoom;
+    const viewportH = window.innerHeight / zoom;
+    const menuWidth = 220;
+    const menuHeight = node.isDir ? 300 : 320;
+    const x = Math.max(8, Math.min(clickX, viewportW - menuWidth));
+    const y = Math.max(8, Math.min(clickY, viewportH - menuHeight));
     setContextMenu({
       isOpen: true,
       x,
@@ -739,8 +764,13 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
 
   const handleTreeContainerContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
-    const x = Math.min(e.clientX, window.innerWidth - 220);
-    const y = Math.min(e.clientY, window.innerHeight - 300);
+    const zoom = getZoomFactor();
+    const clickX = e.clientX / zoom;
+    const clickY = e.clientY / zoom;
+    const viewportW = window.innerWidth / zoom;
+    const viewportH = window.innerHeight / zoom;
+    const x = Math.max(8, Math.min(clickX, viewportW - 220));
+    const y = Math.max(8, Math.min(clickY, viewportH - 260));
     setContextMenu({
       isOpen: true,
       x,
@@ -1793,43 +1823,42 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
               {renderTerminalContent()}
             </div>
           )}
+
+          {/* Horizontal Terminal Divider & Panel inside Editor Column (keeps File Explorer full height!) */}
+          {terminalOrientation === 'bottom' && terminalOpen && (
+            <div
+              onMouseDown={handleTerminalMouseDown}
+              style={{
+                height: '4px',
+                cursor: isLayoutLocked ? 'default' : 'row-resize',
+                backgroundColor: 'transparent',
+                flexShrink: 0,
+              }}
+              onMouseEnter={(e) => {
+                if (!isLayoutLocked) e.currentTarget.style.backgroundColor = 'var(--color-primary)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.backgroundColor = 'transparent';
+              }}
+              title={t(isLayoutLocked ? 'serverIDE.layoutLocked' : 'serverIDE.resizeTerminalHeight')}
+            />
+          )}
+
+          {terminalOrientation === 'bottom' && (
+            <div
+              style={{
+                borderTop: '1px solid var(--color-border)',
+                backgroundColor: '#090D16',
+                display: 'flex',
+                flexDirection: 'column',
+                flexShrink: 0,
+              }}
+            >
+              {renderTerminalContent()}
+            </div>
+          )}
         </div>
       </div>
-
-      {/* Horizontal Terminal Divider if orientation === 'bottom' */}
-      {terminalOrientation === 'bottom' && terminalOpen && (
-        <div
-          onMouseDown={handleTerminalMouseDown}
-          style={{
-            height: '4px',
-            cursor: isLayoutLocked ? 'default' : 'row-resize',
-            backgroundColor: 'transparent',
-            flexShrink: 0,
-          }}
-          onMouseEnter={(e) => {
-            if (!isLayoutLocked) e.currentTarget.style.backgroundColor = 'var(--color-primary)';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.backgroundColor = 'transparent';
-          }}
-          title={t(isLayoutLocked ? 'serverIDE.layoutLocked' : 'serverIDE.resizeTerminalHeight')}
-        />
-      )}
-
-      {/* Horizontal Terminal Panel if orientation === 'bottom' */}
-      {terminalOrientation === 'bottom' && (
-        <div
-          style={{
-            borderTop: '1px solid var(--color-border)',
-            backgroundColor: '#090D16',
-            display: 'flex',
-            flexDirection: 'column',
-            flexShrink: 0,
-          }}
-        >
-          {renderTerminalContent()}
-        </div>
-      )}
 
       {/* Hidden file upload input */}
       <input

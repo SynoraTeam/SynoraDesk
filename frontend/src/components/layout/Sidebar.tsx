@@ -20,10 +20,19 @@ import {
   Wrench,
   ArrowLeft,
   Lock,
+  Terminal,
+  FolderTree,
+  Code2,
+  Archive,
+  Sliders,
+  Copy,
+  Check,
 } from 'lucide-react';
 import logo from '../../assets/images/logo-universal.png';
 import { useUIStore } from '../../stores/uiStore';
 import { usePanelStore } from '../../stores/panelStore';
+import { useWorkspaceStore } from '../../stores/workspaceStore';
+import { useServerStore } from '../../stores/serverStore';
 import { useI18n } from '../../i18n';
 import { APP_CONFIG } from '../../config/version';
 import { PanelFavicon } from '../common/PanelFavicon';
@@ -67,7 +76,60 @@ interface AdminGroup {
 export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab }) => {
   const { sidebarCollapsed, toggleSidebar, sidebarMode, setSidebarMode } = useUIStore();
   const { activePanel, adminPermissions, probingPermissions, probeAdminPermissions } = usePanelStore();
+  const { tabs, activeTabId, updateTab } = useWorkspaceStore();
+  const { selectedServer, resources } = useServerStore();
   const { t } = useI18n();
+  const [copiedServerAddr, setCopiedServerAddr] = React.useState(false);
+
+  const activeWorkspaceTab = tabs.find((tab) => tab.id === activeTabId);
+  const isServerMode = Boolean(
+    sidebarMode === 'client' &&
+      activeWorkspaceTab?.type === 'server' &&
+      activeWorkspaceTab?.serverIdentifier
+  );
+  const activeServerSubTab = activeWorkspaceTab?.serverSubTab || 'console';
+
+  const activeServerId = activeWorkspaceTab?.serverIdentifier || '';
+  const serverUsage = activeServerId ? resources[activeServerId] : undefined;
+  const serverState = selectedServer?.is_suspended
+    ? 'suspended'
+    : serverUsage?.current_state || 'offline';
+  const serverStatusColor =
+    serverState === 'running'
+      ? 'var(--color-success)'
+      : serverState === 'starting' || serverState === 'stopping'
+      ? 'var(--color-warning)'
+      : 'var(--color-error)';
+  const defaultAlloc =
+    selectedServer?.allocations?.find((a) => a.is_default) ||
+    selectedServer?.allocations?.[0];
+  const serverAddress = defaultAlloc
+    ? `${defaultAlloc.ip_alias || defaultAlloc.ip}:${defaultAlloc.port}`
+    : selectedServer?.sftp_details?.ip
+    ? `${selectedServer.sftp_details.ip}:${selectedServer.sftp_details.port}`
+    : '';
+  const displayServerName =
+    selectedServer?.name || activeWorkspaceTab?.serverName || activeWorkspaceTab?.title || activeServerId;
+
+  const hasServerPerm = (perm: string) => {
+    if (!selectedServer) return true;
+    if (selectedServer.server_owner) return true;
+    const perms = selectedServer.user_permissions;
+    if (!perms || perms.length === 0) return true;
+    return perms.includes('*') || perms.includes(perm);
+  };
+
+  const serverNavItems = [
+    { key: 'console', label: t('serverDetail.tabConsole'), icon: Terminal, perm: 'control.console' },
+    { key: 'files', label: t('serverDetail.tabFiles'), icon: FolderTree, perm: 'file.read' },
+    { key: 'ide', label: t('serverDetail.tabIde'), icon: Code2, perm: 'file.read' },
+    { key: 'databases', label: t('serverDetail.tabDatabases'), icon: Database, perm: 'database.read' },
+    { key: 'backups', label: t('serverDetail.tabBackups'), icon: Archive, perm: 'backup.read' },
+    { key: 'subusers', label: t('serverDetail.tabSubusers'), icon: Users, perm: 'user.read' },
+    { key: 'network', label: t('serverDetail.tabNetwork'), icon: Network, perm: 'allocation.read' },
+    { key: 'startup', label: t('serverDetail.tabStartup'), icon: Sliders, perm: 'startup.read' },
+    { key: 'settings', label: t('serverDetail.tabSettings'), icon: Settings, perm: 'settings.rename' },
+  ].filter((item) => hasServerPerm(item.perm));
 
   // Keep sidebarMode strictly synchronized with the active tab's independent session
   useEffect(() => {
@@ -203,7 +265,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab }) => 
         </div>
       </div>
 
-      {/* Active Panel Indicator (shown in Client mode) */}
+      {/* Active Server Info Card (in Server mode) or Active Panel Card (in Client mode) */}
       {sidebarMode === 'client' && (
         <div
           style={{
@@ -212,7 +274,134 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab }) => 
             backgroundColor: 'rgba(255, 255, 255, 0.02)',
           }}
         >
-          {activePanel ? (
+          {isServerMode ? (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '8px',
+                justifyContent: sidebarCollapsed ? 'center' : 'flex-start',
+                borderRadius: '8px',
+                backgroundColor: 'var(--color-surface-hover)',
+                border: '1px solid var(--color-border)',
+              }}
+              title={
+                sidebarCollapsed
+                  ? `${displayServerName}${serverAddress ? ` (${serverAddress})` : ''} — ${serverState}`
+                  : undefined
+              }
+            >
+              <div
+                style={{
+                  position: 'relative',
+                  width: '26px',
+                  height: '26px',
+                  borderRadius: '6px',
+                  backgroundColor: 'var(--color-primary-muted)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <Server size={14} color="var(--color-primary-light)" />
+                <div
+                  style={{
+                    position: 'absolute',
+                    bottom: -2,
+                    right: -2,
+                    width: '8px',
+                    height: '8px',
+                    borderRadius: '50%',
+                    backgroundColor: serverStatusColor,
+                    border: '1.5px solid var(--color-surface)',
+                  }}
+                />
+              </div>
+              {!sidebarCollapsed && (
+                <div style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0, flex: 1, gap: '2px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
+                    <span
+                      style={{
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        color: 'var(--color-text)',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                      title={displayServerName}
+                    >
+                      {displayServerName}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: '9.5px',
+                        fontWeight: 600,
+                        textTransform: 'capitalize',
+                        color: serverStatusColor,
+                        flexShrink: 0,
+                      }}
+                    >
+                      {serverState}
+                    </span>
+                  </div>
+                  {serverAddress && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(serverAddress);
+                        setCopiedServerAddr(true);
+                        setTimeout(() => setCopiedServerAddr(false), 1800);
+                      }}
+                      title={`${serverAddress} (Click để sao chép)`}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        cursor: 'pointer',
+                        fontSize: '10px',
+                        fontFamily: 'var(--font-mono)',
+                        color: copiedServerAddr ? 'var(--color-success)' : 'var(--color-text-muted)',
+                        textAlign: 'left',
+                        overflow: 'hidden',
+                        maxWidth: '100%',
+                      }}
+                    >
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {serverAddress}
+                      </span>
+                      {copiedServerAddr ? (
+                        <Check size={10} style={{ flexShrink: 0 }} />
+                      ) : (
+                        <Copy size={10} style={{ flexShrink: 0, opacity: 0.7 }} />
+                      )}
+                    </button>
+                  )}
+                  {(selectedServer?.node || activeServerId) && (
+                    <span
+                      style={{
+                        fontSize: '9.5px',
+                        color: 'var(--color-text-muted)',
+                        opacity: 0.8,
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        fontFamily: 'var(--font-mono)',
+                      }}
+                    >
+                      {selectedServer?.node ? `${selectedServer.node} • ` : ''}
+                      {activeServerId}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : activePanel ? (
             <div
               style={{
                 display: 'flex',
@@ -302,6 +491,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab }) => 
 
       {/* Navigation Links */}
       <nav
+        className="custom-scrollbar"
         style={{
           flex: 1,
           padding: sidebarMode === 'admin' ? '0' : '8px',
@@ -309,9 +499,102 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab }) => 
           flexDirection: 'column',
           gap: sidebarMode === 'admin' ? '0' : '2px',
           overflowY: 'auto',
+          overflowX: 'hidden',
         }}
       >
-        {sidebarMode === 'client' ? (
+        {isServerMode ? (
+          <>
+            {/* Back to Servers list button */}
+            <button
+              type="button"
+              onClick={() =>
+                updateTab(activeTabId, {
+                  serverIdentifier: undefined,
+                  serverName: undefined,
+                  serverSubTab: undefined,
+                  title: 'Servers',
+                })
+              }
+              title={sidebarCollapsed ? t('common.servers') : undefined}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: sidebarCollapsed ? '8px 0' : '7px 10px',
+                justifyContent: sidebarCollapsed ? 'center' : 'flex-start',
+                borderRadius: '6px',
+                border: '1px solid var(--color-border)',
+                backgroundColor: 'var(--color-surface-elevated)',
+                color: 'var(--color-text-secondary)',
+                fontWeight: 600,
+                fontSize: '12px',
+                cursor: 'pointer',
+                marginBottom: '6px',
+                whiteSpace: 'nowrap',
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.color = 'var(--color-text)';
+                e.currentTarget.style.borderColor = 'var(--color-primary)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.color = 'var(--color-text-secondary)';
+                e.currentTarget.style.borderColor = 'var(--color-border)';
+              }}
+            >
+              <ArrowLeft size={14} style={{ flexShrink: 0 }} />
+              {!sidebarCollapsed && <span>{t('common.servers')}</span>}
+            </button>
+
+            {/* Server Sub-Navigation unified inside main Sidebar */}
+            {serverNavItems.map((item) => {
+              const isActive = activeServerSubTab === item.key;
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => updateTab(activeTabId, { serverSubTab: item.key })}
+                  title={sidebarCollapsed ? item.label : undefined}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    padding: sidebarCollapsed ? '8px 0' : '8px 10px',
+                    justifyContent: sidebarCollapsed ? 'center' : 'flex-start',
+                    borderRadius: '6px',
+                    border: 'none',
+                    backgroundColor: isActive ? 'var(--color-primary)' : 'transparent',
+                    color: isActive ? '#FFFFFF' : 'var(--color-text-secondary)',
+                    fontWeight: isActive ? 600 : 500,
+                    fontSize: '12.5px',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    transition: 'background-color 0.12s ease, color 0.12s ease',
+                  }}
+                  onMouseEnter={(e) => {
+                    if (!isActive) {
+                      e.currentTarget.style.backgroundColor = 'var(--color-surface-hover)';
+                      e.currentTarget.style.color = 'var(--color-text)';
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (!isActive) {
+                      e.currentTarget.style.backgroundColor = 'transparent';
+                      e.currentTarget.style.color = 'var(--color-text-secondary)';
+                    }
+                  }}
+                >
+                  <Icon size={15} color={isActive ? '#FFFFFF' : 'var(--color-text-secondary)'} style={{ flexShrink: 0 }} />
+                  {!sidebarCollapsed && (
+                    <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {item.label}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </>
+        ) : sidebarMode === 'client' ? (
           <>
             {clientNavItems.map((item) => {
               const isActive = currentTab === item.key;

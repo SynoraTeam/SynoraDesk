@@ -2,12 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { Sidebar, NavItemKey } from './Sidebar';
 import { TopBar } from './TopBar';
 import { StatusBar } from './StatusBar';
-import { WorkspaceTabBar } from './WorkspaceTabBar';
 import { CustomTitleBar } from './CustomTitleBar';
 import { AppLockScreen } from '../security/AppLockScreen';
 import { UpdateCheckerModal, ReleaseInfo } from '../common/UpdateCheckerModal';
 import { useUIStore } from '../../stores/uiStore';
 import { useSecurityStore } from '../../stores/securityStore';
+import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { WindowGetSize, WindowGetPosition, WindowIsMaximised } from '../../../wailsjs/runtime/runtime';
 import { SaveWindowState } from '../../../wailsjs/go/main/App';
 import { X, CheckCircle2, AlertCircle, AlertTriangle, Info } from 'lucide-react';
@@ -27,6 +27,11 @@ export const AppShell: React.FC<AppShellProps> = ({
 }) => {
   const { notifications, removeNotification, customBackground, theme } = useUIStore();
   const { initSecurity, isLocked } = useSecurityStore();
+  const { tabs, activeTabId } = useWorkspaceStore();
+  const activeWorkspaceTab = tabs.find((t) => t.id === activeTabId);
+  const isInServerDetail = Boolean(
+    activeWorkspaceTab?.type === 'server' && activeWorkspaceTab?.serverIdentifier
+  );
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
   const [autoUpdateRelease, setAutoUpdateRelease] = useState<ReleaseInfo | null>(null);
   const [isAutoUpdatePrompt, setIsAutoUpdatePrompt] = useState(false);
@@ -191,9 +196,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           overflow: 'hidden',
         }}
       >
-        {/* Top Workspace Tab Bar (Multi-task tabs) */}
-        <WorkspaceTabBar />
-
+        {/* Main Content Row (Workspace Tabs are unified inside CustomTitleBar) */}
         <div
           style={{
             display: 'flex',
@@ -217,7 +220,9 @@ export const AppShell: React.FC<AppShellProps> = ({
               minWidth: 0,
             }}
           >
-            <TopBar onOpenPanelModal={onOpenPanelModal} onNavigateTab={onSelectTab} />
+            {!isInServerDetail && (
+              <TopBar onOpenPanelModal={onOpenPanelModal} onNavigateTab={onSelectTab} />
+            )}
 
             {/* Content Area */}
             <main

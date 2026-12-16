@@ -33,6 +33,7 @@ import {
   FileCode2,
   Code2,
   Shield,
+  ChevronLeft,
   ChevronRight,
   Archive,
   Users,
@@ -141,6 +142,15 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
   const { addNotification } = useUIStore();
 
   const [activeTab, setActiveTab] = useState<TabType>((initialTab as TabType) || 'console');
+  const { tabs: wsTabs, activeTabId: wsActiveTabId, updateTab: wsUpdateTab } = useWorkspaceStore();
+  const activeWsSubTab = wsTabs.find((t) => t.id === wsActiveTabId)?.serverSubTab as TabType | undefined;
+
+  // Keep ServerDetail activeTab synced when user clicks Server sections in the main Sidebar
+  useEffect(() => {
+    if (!isDetachedWindow && activeWsSubTab && activeWsSubTab !== activeTab) {
+      handleTabChange(activeWsSubTab);
+    }
+  }, [activeWsSubTab, isDetachedWindow]);
   const [loading, setLoading] = useState(true);
   const [serverLoadError, setServerLoadError] = useState<string | null>(null);
   const [serverNotFound, setServerNotFound] = useState(false);
@@ -153,6 +163,13 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
   useEffect(() => {
     localStorage.setItem('pterodesk_metrics_collapsed', String(metricsCollapsed));
   }, [metricsCollapsed]);
+
+  const [subSidebarCollapsed, setSubSidebarCollapsed] = useState<boolean>(() => {
+    return localStorage.getItem('pterodesk_server_subsidebar_collapsed') === 'true';
+  });
+  useEffect(() => {
+    localStorage.setItem('pterodesk_server_subsidebar_collapsed', String(subSidebarCollapsed));
+  }, [subSidebarCollapsed]);
 
   const handleOpenDetachedWindow = async () => {
     try {
@@ -937,6 +954,9 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
 
   const handleTabChange = async (tab: TabType) => {
     setActiveTab(tab);
+    if (!isDetachedWindow && wsActiveTabId) {
+      wsUpdateTab(wsActiveTabId, { serverSubTab: tab });
+    }
     if (tab === 'files') {
       loadFiles(currentDir);
     } else if (tab === 'databases') {
@@ -1867,108 +1887,94 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
         />
       )}
 
-      {/* Top Breadcrumb & Control Bar */}
+      {/* Top Compact Single-Line Server Control Bar (40px) */}
       <div
         style={{
-          padding: '12px 20px',
+          height: '40px',
+          padding: '0 14px',
           backgroundColor: 'var(--color-surface)',
           borderBottom: '1px solid var(--color-border)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
+          gap: '10px',
           flexShrink: 0,
+          overflow: 'hidden',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <h2 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--color-text)' }}>
-              {server?.name || identifier}
-            </h2>
+        {/* Left: Server Name + Status (never wraps) */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flexShrink: 1 }}>
+          <h2
+            title={server?.name || identifier}
+            style={{
+              fontSize: '14px',
+              fontWeight: 700,
+              color: 'var(--color-text)',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              maxWidth: '220px',
+              margin: 0,
+            }}
+          >
+            {server?.name || identifier}
+          </h2>
+          <div style={{ flexShrink: 0 }}>
             <StatusBadge status={currentState} />
           </div>
         </div>
 
-        {/* Center: Compact Resource Usage Chip with Max Limits & Normalized 100% */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        {/* Center: Compact Single-Line Resource Pill (full details on hover or expand) */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, flexShrink: 1 }}>
           {metricsCollapsed ? (
             <div
               style={{
-                display: 'flex',
+                display: 'inline-flex',
                 alignItems: 'center',
-                gap: '10px',
-                padding: '4px 12px',
-                borderRadius: '20px',
+                gap: '8px',
+                height: '26px',
+                padding: '0 10px',
+                borderRadius: '9999px',
                 backgroundColor: 'rgba(255, 255, 255, 0.04)',
                 border: '1px solid var(--color-border)',
                 fontSize: '11px',
                 fontFamily: 'var(--font-mono)',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
               }}
             >
-              {/* CPU */}
               <div
-                style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}
                 title={t('serverDetail.cpuTooltip', { percent: cpuPercent, max: cpuMax > 0 ? `${cpuMax}%` : t('serverDetail.unlimited'), capacity: cpuCapacityPercent })}
               >
-                <Cpu size={12} color={cpuColor} />
-                <span style={{ color: cpuColor, fontWeight: 600 }}>
-                  {cpuPercent}% / {cpuMax > 0 ? `${cpuMax}%` : '∞'}
-                </span>
-                <span style={{ color: 'var(--color-text-muted)', fontSize: '10px' }}>
-                  ({cpuCapacityPercent}%)
-                </span>
+                <Cpu size={11} color={cpuColor} style={{ flexShrink: 0 }} />
+                <span style={{ color: cpuColor, fontWeight: 600 }}>{cpuPercent}%</span>
               </div>
-              <span style={{ color: 'var(--color-border)' }}>|</span>
-
-              {/* RAM */}
+              <span style={{ color: 'var(--color-border)' }}>•</span>
               <div
-                style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}
                 title={t('serverDetail.ramTooltip', { current: memoryMB, max: memMax > 0 ? `${memMax} MB` : t('serverDetail.unlimited'), capacity: memCapacityPercent })}
               >
-                <Activity size={12} color={memColor} />
+                <Activity size={11} color={memColor} style={{ flexShrink: 0 }} />
                 <span style={{ color: memColor, fontWeight: 600 }}>
-                  {memoryMB} / {memMax > 0 ? `${memMax} MB` : '∞'}
+                  {memoryMB}{memMax > 0 ? `/${memMax}M` : 'M'}
                 </span>
-                {memMax > 0 && (
-                  <span style={{ color: 'var(--color-text-muted)', fontSize: '10px' }}>
-                    ({memCapacityPercent}%)
-                  </span>
-                )}
               </div>
-              <span style={{ color: 'var(--color-border)' }}>|</span>
-
-              {/* Disk */}
+              <span style={{ color: 'var(--color-border)' }}>•</span>
               <div
-                style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}
                 title={t('serverDetail.diskTooltip', { current: diskMB, max: diskMax > 0 ? `${diskMax} MB` : t('serverDetail.unlimited'), capacity: diskCapacityPercent })}
               >
-                <HardDrive size={12} color={diskColor} />
+                <HardDrive size={11} color={diskColor} style={{ flexShrink: 0 }} />
                 <span style={{ color: diskColor, fontWeight: 600 }}>
-                  {diskMB} / {diskMax > 0 ? `${diskMax} MB` : '∞'}
-                </span>
-                {diskMax > 0 && (
-                  <span style={{ color: 'var(--color-text-muted)', fontSize: '10px' }}>
-                    ({diskCapacityPercent}%)
-                  </span>
-                )}
-              </div>
-              <span style={{ color: 'var(--color-border)' }}>|</span>
-
-              {/* Network */}
-              <div
-                style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
-                title={`Network RX/TX: ↓${formatGigabits(rxBytes)} ↑${formatGigabits(txBytes)}`}
-              >
-                <Network size={12} color="var(--color-primary-light)" />
-                <span style={{ color: 'var(--color-text-secondary)', fontSize: '10px' }}>
-                  ↓{formatGigabits(rxBytes)} ↑{formatGigabits(txBytes)}
+                  {diskMB}{diskMax > 0 ? `/${diskMax}M` : 'M'}
                 </span>
               </div>
-
               <button
                 onClick={() => setMetricsCollapsed(false)}
-                title={t('serverDetail.expandMetrics')}
+                title={`${t('serverDetail.expandMetrics')} (Net: ↓${formatGigabits(rxBytes)} ↑${formatGigabits(txBytes)})`}
                 style={{
-                  display: 'flex',
+                  display: 'inline-flex',
                   alignItems: 'center',
                   background: 'none',
                   border: 'none',
@@ -1976,11 +1982,12 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
                   cursor: 'pointer',
                   padding: '2px',
                   borderRadius: '3px',
+                  flexShrink: 0,
                 }}
                 onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--color-primary-light)')}
                 onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--color-text-muted)')}
               >
-                <ChevronDown size={13} />
+                <ChevronDown size={12} />
               </button>
             </div>
           ) : (
@@ -1988,35 +1995,36 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
               onClick={() => setMetricsCollapsed(true)}
               title={t('serverDetail.collapseMetrics')}
               style={{
-                display: 'flex',
+                display: 'inline-flex',
                 alignItems: 'center',
                 gap: '5px',
-                padding: '4px 10px',
-                borderRadius: '16px',
+                height: '26px',
+                padding: '0 10px',
+                borderRadius: '9999px',
                 backgroundColor: 'rgba(255, 255, 255, 0.04)',
                 border: '1px solid var(--color-border)',
                 color: 'var(--color-text-muted)',
                 fontSize: '11px',
+                whiteSpace: 'nowrap',
                 cursor: 'pointer',
-                transition: 'none',
               }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.color = 'var(--color-text)';
-                e.currentTarget.style.borderColor = 'var(--color-border-hover)';
+                e.currentTarget.style.borderColor = 'var(--color-primary)';
               }}
               onMouseLeave={(e) => {
                 e.currentTarget.style.color = 'var(--color-text-muted)';
                 e.currentTarget.style.borderColor = 'var(--color-border)';
               }}
             >
-              <ChevronUp size={13} />
+              <ChevronUp size={12} />
               <span>{t('serverDetail.collapseResources')}</span>
             </button>
           )}
         </div>
 
-        {/* Power Action Buttons (Direct Adaptive State: Stop -> stopping -> Kill) */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        {/* Right: Compact 28x28 Power Controls + Popout Window */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
           <button
             onClick={() => sendPowerDirect('start')}
             disabled={!canStart || actionLoading}
@@ -2024,14 +2032,13 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
             style={{
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '6px',
-              padding: '6px 12px',
+              justifyContent: 'center',
+              width: '28px',
+              height: '28px',
               borderRadius: '6px',
               backgroundColor: canStart ? 'rgba(34, 197, 94, 0.15)' : 'var(--color-surface-hover)',
-              border: `1px solid ${canStart ? 'rgba(34, 197, 94, 0.3)' : 'var(--color-border)'}`,
+              border: `1px solid ${canStart ? 'rgba(34, 197, 94, 0.35)' : 'var(--color-border)'}`,
               color: canStart ? 'var(--color-success)' : 'var(--color-text-muted)',
-              fontSize: '12px',
-              fontWeight: 600,
               cursor: canStart ? 'pointer' : 'not-allowed',
               opacity: canStart ? 1 : 0.45,
             }}
@@ -2045,14 +2052,13 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
             style={{
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '6px',
-              padding: '6px 12px',
+              justifyContent: 'center',
+              width: '28px',
+              height: '28px',
               borderRadius: '6px',
               backgroundColor: canRestart ? 'rgba(234, 179, 8, 0.15)' : 'var(--color-surface-hover)',
-              border: `1px solid ${canRestart ? 'rgba(234, 179, 8, 0.3)' : 'var(--color-border)'}`,
+              border: `1px solid ${canRestart ? 'rgba(234, 179, 8, 0.35)' : 'var(--color-border)'}`,
               color: canRestart ? 'var(--color-warning)' : 'var(--color-text-muted)',
-              fontSize: '12px',
-              fontWeight: 600,
               cursor: canRestart ? 'pointer' : 'not-allowed',
               opacity: canRestart ? 1 : 0.45,
             }}
@@ -2060,7 +2066,6 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
             <RotateCw size={12} />
           </button>
 
-          {/* Adaptive Stop / Kill Button */}
           {currentState === 'stopping' ? (
             <button
               onClick={() => sendPowerDirect('kill')}
@@ -2069,14 +2074,13 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '6px',
-                padding: '6px 14px',
+                justifyContent: 'center',
+                width: '28px',
+                height: '28px',
                 borderRadius: '6px',
                 backgroundColor: 'rgba(239, 68, 68, 0.25)',
                 border: '1px solid rgba(239, 68, 68, 0.6)',
                 color: '#EF4444',
-                fontSize: '12px',
-                fontWeight: 700,
                 cursor: 'pointer',
               }}
             >
@@ -2090,19 +2094,48 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '6px',
-                padding: '6px 12px',
+                justifyContent: 'center',
+                width: '28px',
+                height: '28px',
                 borderRadius: '6px',
                 backgroundColor: canStop ? 'rgba(239, 68, 68, 0.15)' : 'var(--color-surface-hover)',
-                border: `1px solid ${canStop ? 'rgba(239, 68, 68, 0.3)' : 'var(--color-border)'}`,
+                border: `1px solid ${canStop ? 'rgba(239, 68, 68, 0.35)' : 'var(--color-border)'}`,
                 color: canStop ? '#EF4444' : 'var(--color-text-muted)',
-                fontSize: '12px',
-                fontWeight: 600,
                 cursor: canStop ? 'pointer' : 'not-allowed',
                 opacity: canStop ? 1 : 0.45,
               }}
             >
-              <Square size={12} />
+              <Square size={11} />
+            </button>
+          )}
+
+          {!isDetachedWindow && (
+            <button
+              onClick={handleOpenDetachedWindow}
+              title={t('serverDetail.openWindow')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: '28px',
+                height: '28px',
+                marginLeft: '2px',
+                borderRadius: '6px',
+                backgroundColor: 'var(--color-surface-hover)',
+                border: '1px solid var(--color-border)',
+                color: 'var(--color-text-secondary)',
+                cursor: 'pointer',
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.color = 'var(--color-primary-light)';
+                e.currentTarget.style.borderColor = 'var(--color-primary)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.color = 'var(--color-text-secondary)';
+                e.currentTarget.style.borderColor = 'var(--color-border)';
+              }}
+            >
+              <ExternalLink size={12} />
             </button>
           )}
         </div>
@@ -2238,151 +2271,190 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
         </div>
       )}
 
-      {/* Tabs Navigation */}
-      <div
-        className="horizontal-scroll-container"
-        style={{
-          display: 'flex',
-          gap: '4px',
-          padding: '0 20px',
-          borderBottom: '1px solid var(--color-border)',
-          backgroundColor: 'var(--color-surface)',
-          flexShrink: 0,
-          overflowX: 'auto',
-        }}
-      >
-        {[
-          { key: 'console', label: t('serverDetail.tabConsole'), icon: Terminal, requiredPermission: 'control.console' },
-          { key: 'files', label: t('serverDetail.tabFiles'), icon: FolderTree, requiredPermission: 'file.read' },
-          { key: 'ide', label: t('serverDetail.tabIde'), icon: Code2, requiredPermission: 'file.read' },
-          {
-            key: 'databases',
-            label: t('serverDetail.tabDatabases'),
-            icon: Database,
-            requiredPermission: 'database.read',
-            badge: server?.feature_limits?.databases !== undefined && server.feature_limits.databases !== null
-              ? `${databases.length}/${server.feature_limits.databases}`
-              : null,
-          },
-          {
-            key: 'backups',
-            label: t('serverDetail.tabBackups'),
-            icon: Archive,
-            requiredPermission: 'backup.read',
-            badge: server?.feature_limits?.backups !== undefined && server.feature_limits.backups !== null
-              ? `${backups.length}/${server.feature_limits.backups}`
-              : null,
-          },
-          { key: 'subusers', label: t('serverDetail.tabSubusers'), icon: Users, requiredPermission: 'user.read' },
-          {
-            key: 'network',
-            label: t('serverDetail.tabNetwork'),
-            icon: Network,
-            requiredPermission: 'allocation.read',
-            badge: server?.feature_limits?.allocations !== undefined && server.feature_limits.allocations !== null
-              ? `${allocations.length}/${server.feature_limits.allocations}`
-              : null,
-          },
-          { key: 'startup', label: t('serverDetail.tabStartup'), icon: Sliders, requiredPermission: 'startup.read' },
-          { key: 'settings', label: t('serverDetail.tabSettings'), icon: Settings, requiredPermission: 'settings.rename' },
-        ]
-          .filter((tab) => hasServerPermission(server, tab.requiredPermission))
-          .map((tab) => {
-          const isActive = activeTab === tab.key;
-          const Icon = tab.icon;
-          return (
+      {/* Body: Main Window uses main Sidebar; Detached Window keeps its own vertical Sub-Sidebar */}
+      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'row', overflow: 'hidden' }}>
+        {isDetachedWindow && (
+        <aside
+          className="glass-panel"
+          style={{
+            width: subSidebarCollapsed ? '46px' : '168px',
+            flexShrink: 0,
+            backgroundColor: 'var(--color-surface)',
+            borderRight: '1px solid var(--color-border)',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            transition: 'width 0.18s cubic-bezier(0.4, 0, 0.2, 1)',
+            userSelect: 'none',
+            overflow: 'hidden',
+          }}
+        >
+          <div
+            className="custom-scrollbar"
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '2px',
+              padding: '8px 6px',
+              overflowY: 'auto',
+              overflowX: 'hidden',
+              flex: 1,
+            }}
+          >
+            {[
+              { key: 'console', label: t('serverDetail.tabConsole'), icon: Terminal, requiredPermission: 'control.console' },
+              { key: 'files', label: t('serverDetail.tabFiles'), icon: FolderTree, requiredPermission: 'file.read' },
+              { key: 'ide', label: t('serverDetail.tabIde'), icon: Code2, requiredPermission: 'file.read' },
+              {
+                key: 'databases',
+                label: t('serverDetail.tabDatabases'),
+                icon: Database,
+                requiredPermission: 'database.read',
+                badge: server?.feature_limits?.databases !== undefined && server.feature_limits.databases !== null
+                  ? `${databases.length}/${server.feature_limits.databases}`
+                  : null,
+              },
+              {
+                key: 'backups',
+                label: t('serverDetail.tabBackups'),
+                icon: Archive,
+                requiredPermission: 'backup.read',
+                badge: server?.feature_limits?.backups !== undefined && server.feature_limits.backups !== null
+                  ? `${backups.length}/${server.feature_limits.backups}`
+                  : null,
+              },
+              { key: 'subusers', label: t('serverDetail.tabSubusers'), icon: Users, requiredPermission: 'user.read' },
+              {
+                key: 'network',
+                label: t('serverDetail.tabNetwork'),
+                icon: Network,
+                requiredPermission: 'allocation.read',
+                badge: server?.feature_limits?.allocations !== undefined && server.feature_limits.allocations !== null
+                  ? `${allocations.length}/${server.feature_limits.allocations}`
+                  : null,
+              },
+              { key: 'startup', label: t('serverDetail.tabStartup'), icon: Sliders, requiredPermission: 'startup.read' },
+              { key: 'settings', label: t('serverDetail.tabSettings'), icon: Settings, requiredPermission: 'settings.rename' },
+            ]
+              .filter((tab) => hasServerPermission(server, tab.requiredPermission))
+              .map((tab) => {
+                const isActive = activeTab === tab.key;
+                const Icon = tab.icon;
+                return (
+                  <button
+                    key={tab.key}
+                    onClick={() => handleTabChange(tab.key as TabType)}
+                    title={subSidebarCollapsed ? `${tab.label}${tab.badge ? ` (${tab.badge})` : ''}` : undefined}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: subSidebarCollapsed ? 'center' : 'space-between',
+                      gap: '8px',
+                      width: '100%',
+                      height: '34px',
+                      padding: subSidebarCollapsed ? '0' : '0 10px',
+                      borderRadius: '7px',
+                      backgroundColor: isActive ? 'var(--color-primary-muted)' : 'transparent',
+                      border: 'none',
+                      borderLeft: isActive ? '2.5px solid var(--color-primary)' : '2.5px solid transparent',
+                      color: isActive ? 'var(--color-text)' : 'var(--color-text-secondary)',
+                      fontWeight: isActive ? 600 : 500,
+                      fontSize: '12.5px',
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      transition: 'background-color 0.14s ease, color 0.14s ease',
+                    }}
+                    onMouseEnter={(e) => {
+                      if (!isActive) {
+                        e.currentTarget.style.backgroundColor = 'var(--color-surface-hover)';
+                        e.currentTarget.style.color = 'var(--color-text)';
+                      }
+                    }}
+                    onMouseLeave={(e) => {
+                      if (!isActive) {
+                        e.currentTarget.style.backgroundColor = 'transparent';
+                        e.currentTarget.style.color = 'var(--color-text-secondary)';
+                      }
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, overflow: 'hidden' }}>
+                      <Icon
+                        size={14}
+                        color={isActive ? 'var(--color-primary-light)' : 'var(--color-text-secondary)'}
+                        style={{ flexShrink: 0 }}
+                      />
+                      {!subSidebarCollapsed && (
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {tab.label}
+                        </span>
+                      )}
+                    </div>
+                    {!subSidebarCollapsed && tab.badge && (
+                      <span
+                        style={{
+                          fontSize: '10px',
+                          padding: '1px 5px',
+                          borderRadius: '4px',
+                          backgroundColor: isActive ? 'rgba(59, 130, 246, 0.2)' : 'rgba(255, 255, 255, 0.07)',
+                          color: isActive ? 'var(--color-primary-light)' : 'var(--color-text-muted)',
+                          fontFamily: 'var(--font-mono)',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {tab.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+          </div>
+
+          {/* Collapse / Expand Sub-Sidebar Button */}
+          <div style={{ padding: '6px', borderTop: '1px solid var(--color-border-subtle)' }}>
             <button
-              key={tab.key}
-              onClick={() => handleTabChange(tab.key as TabType)}
+              type="button"
+              onClick={() => setSubSidebarCollapsed((prev) => !prev)}
+              title={subSidebarCollapsed ? 'Mở rộng menu máy chủ' : 'Thu gọn menu máy chủ'}
               style={{
+                width: '100%',
+                height: '28px',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '8px',
-                padding: '10px 14px',
+                justifyContent: subSidebarCollapsed ? 'center' : 'flex-end',
+                gap: '6px',
+                padding: subSidebarCollapsed ? '0' : '0 8px',
+                borderRadius: '6px',
                 background: 'none',
                 border: 'none',
-                borderBottom: `2px solid ${isActive ? 'var(--color-primary)' : 'transparent'}`,
-                color: isActive ? 'var(--color-text)' : 'var(--color-text-secondary)',
-                fontWeight: isActive ? 600 : 500,
-                fontSize: '13px',
+                color: 'var(--color-text-muted)',
+                fontSize: '11px',
                 cursor: 'pointer',
-                transition: 'all 0.15s ease',
               }}
               onMouseEnter={(e) => {
-                if (!isActive) {
-                  e.currentTarget.style.color = 'var(--color-text)';
-                  const svg = e.currentTarget.querySelector('svg');
-                  if (svg) svg.style.stroke = 'var(--color-text)';
-                }
+                e.currentTarget.style.backgroundColor = 'var(--color-surface-hover)';
+                e.currentTarget.style.color = 'var(--color-text)';
               }}
               onMouseLeave={(e) => {
-                if (!isActive) {
-                  e.currentTarget.style.color = 'var(--color-text-secondary)';
-                  const svg = e.currentTarget.querySelector('svg');
-                  if (svg) svg.style.stroke = 'var(--color-text-secondary)';
-                }
+                e.currentTarget.style.backgroundColor = 'transparent';
+                e.currentTarget.style.color = 'var(--color-text-muted)';
               }}
             >
-              <Icon size={14} color={isActive ? 'var(--color-primary-light)' : 'var(--color-text-secondary)'} />
-              {tab.label}
-              {tab.badge && (
-                <span
-                  style={{
-                    fontSize: '10px',
-                    padding: '1px 5px',
-                    borderRadius: '4px',
-                    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                    color: 'var(--color-text-muted)',
-                    fontFamily: 'var(--font-mono)',
-                  }}
-                >
-                  {tab.badge}
-                </span>
+              {subSidebarCollapsed ? (
+                <ChevronRight size={14} />
+              ) : (
+                <>
+                  <span style={{ marginRight: 'auto', opacity: 0.75 }}>Thu gọn</span>
+                  <ChevronLeft size={14} />
+                </>
               )}
             </button>
-          );
-        })}
-
-        {/* Popout current tab into an independent detached window */}
-        {!isDetachedWindow ? (
-          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', padding: '0 8px' }}>
-            <button
-              onClick={handleOpenDetachedWindow}
-              title={t('serverDetail.openWindow')}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '5px 11px',
-                borderRadius: '6px',
-                backgroundColor: 'var(--color-surface-hover)',
-                border: '1px solid var(--color-border)',
-                color: 'var(--color-text-secondary)',
-                fontSize: '12px',
-                fontWeight: 500,
-                cursor: 'pointer',
-                transition: 'all 0.15s ease',
-                whiteSpace: 'nowrap',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.color = 'var(--color-primary-light)';
-                e.currentTarget.style.borderColor = 'var(--color-primary)';
-                e.currentTarget.style.backgroundColor = 'var(--color-primary-muted)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.color = 'var(--color-text-secondary)';
-                e.currentTarget.style.borderColor = 'var(--color-border)';
-                e.currentTarget.style.backgroundColor = 'var(--color-surface-hover)';
-              }}
-            >
-              <ExternalLink size={13} />
-            </button>
           </div>
-        ) : null}
-      </div>
+        </aside>
+        )}
 
-      {/* Tab Content */}
-      <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', position: 'relative' }}>
+        {/* Tab Content */}
+        <div style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', position: 'relative' }}>
         {/* Permission Guard for Active Tab */}
         {!hasServerPermission(server, getTabRequiredPermission(activeTab)) && (
           <div style={{ flex: 1, padding: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -4686,6 +4758,7 @@ export const ServerDetail: React.FC<ServerDetailProps> = ({
             onConfirmReinstall={handleReinstallServer}
           />
         )}
+        </div>
       </div>
 
       {/* PteroMonaco Advanced File Editor */}
