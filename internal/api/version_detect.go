@@ -177,7 +177,7 @@ func DetectPanelVersion(
 
 			req, err := http.NewRequestWithContext(probeCtx, http.MethodGet, strings.TrimRight(baseURL, "/"), nil)
 			if err == nil {
-				req.Header.Set("User-Agent", "SynoraDesk/1.07A")
+				req.Header.Set("User-Agent", "SynoraDesk/1.08A")
 				req.Header.Set("Accept", "text/html,application/json;q=0.9,*/*;q=0.8")
 				httpClient := &http.Client{Timeout: 4 * time.Second}
 				if appAPI != nil && appAPI.http != nil && appAPI.http.config.Transport != nil {

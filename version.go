@@ -9,7 +9,7 @@ import (
 // Application build and release metadata
 // Single source of truth for versioning across the Go backend
 const (
-	AppVersion     = "1.07A"
+	AppVersion     = "1.08A"
 	AppName        = "SynoraDesk"
 	AppGitHubRepo  = "synoraww/SynoraDesk"
 	AppAuthor      = "Synoraww"

@@ -2,6 +2,18 @@
 
 All notable changes to **SynoraDesk** are documented in this file.
 
+## [1.08A] - 2026-12-16
+
+### Added
+- **In-App Auto-Updater & Installer (`app_updater.go`)**: Download and install `.msi` / `.exe` GitHub Release assets directly inside SynoraDesk with live progress bar (`updater:progress`) and strict HTTPS GitHub domain verification.
+- **Markdown Release Notes (`MarkdownView.tsx`)**: XSS-safe Markdown rendering for GitHub release notes (headings, lists, bold/italic, code blocks, inline code, blockquotes, and clickable external links).
+- **Startup Auto-Check with Prompt & Skip Version**: Automatically checks for updates on launch (can be toggled on/off), always prompts the user before installing, and supports **"Skip This Version"** persisted in SQLite (`skipped_update_version`).
+
+### Changed
+- Improved semantic version comparison (`compareReleaseVersions`) to accurately detect newer releases without false positives.
+
+---
+
 ## [1.07A] - 2026-12-15
 
 ### Added
