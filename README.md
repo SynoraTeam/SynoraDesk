@@ -1,6 +1,5 @@
 <div align="center">
 
-<img src="assets/banner.png" alt="SynoraDesk Banner" width="100%" />
 
 <br /><br />
 
@@ -10,7 +9,9 @@
 
 ### Ứng dụng Desktop Windows gốc cho **Pterodactyl Panel** *(Hỗ trợ API v1 & v2)*
 
-*Quản trị máy chủ, theo dõi Console thời gian thực và lập trình trực tiếp trên Server IDE — nhanh, gọn, bảo mật cấp phần cứng.*
+*Quản trị máy chủ, theo dõi Console thời gian thực và lập trình trực tiếp trên Server IDE — nhanh, gọn.*
+
+<img src="assets/banner.png" alt="SynoraDesk Banner" width="100%" />
 
 <br />
 
@@ -63,17 +64,17 @@
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>🔌 Hỗ trợ toàn diện Pterodactyl API v1 &amp; v2</h3>
+      <h3>🔌 Hỗ trợ Pterodactyl API v1 &amp; v2</h3>
       Tự động nhận diện giao thức và phiên bản Panel (<code>API v1</code> / <code>API v2</code>) qua header &amp; cấu trúc endpoint, kèm tùy chọn chọn thủ công. Hỗ trợ catalog Eggs phẳng &amp; Tags của v2 với cơ chế tương thích ngược mượt mà cho v1.
     </td>
     <td width="50%" valign="top">
       <h3>⚡ Console thời gian thực &amp; Giám sát tài nguyên</h3>
-      Kết nối trực tiếp Wings WebSocket, hiển thị log màu ANSI 24-bit TrueColor / 256-color sắc nét, lọc log tức thì, lưu lịch sử lệnh, theo dõi CPU / RAM / Ổ đĩa / Mạng và điều khiển nguồn máy chủ nhanh chóng.
+      Kết nối trực tiếp Wings WebSocket, lọc log tức thì, lưu lịch sử lệnh, theo dõi CPU / RAM / Ổ đĩa / Mạng và điều khiển nguồn máy chủ nhanh chóng.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>🗂️ Quản lý tệp tốc độ cao</h3>
+      <h3>🗂️ Quản lý tệp</h3>
       Duyệt cây thư mục, tải lên / tải xuống, nén / giải nén, kéo thả, xem trước tệp dung lượng lớn (<code>LargeFilePreview</code>) không gây treo giao diện và clipboard <strong>Copy / Cut / Paste</strong> dùng chung toàn cục.
     </td>
     <td width="50%" valign="top">
@@ -251,7 +252,7 @@ Dự án được phát hành theo giấy phép ghi trong tệp [LICENSE](LICENS
 
 <div align="center">
 
-<img src="logo.png" alt="SynoraDesk" width="32" height="32" align="absmiddle" /> **SynoraDesk** — *Trải nghiệm quản trị Pterodactyl đỉnh cao trên Windows.*
+<img src="logo.png" alt="SynoraDesk" width="32" height="32" align="absmiddle" /> **SynoraDesk** — *Trải nghiệm quản trị Pterodactyl trên Windows.*
 
 Phát triển bởi **[Synora](https://github.com/synoraww)**
 
