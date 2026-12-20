@@ -1,132 +1,132 @@
-# Changelog
+# Lịch sử thay đổi (Changelog)
 
-All notable changes to **SynoraDesk** are documented in this file.
+Mọi thay đổi đáng chú ý của **SynoraDesk** đều được ghi nhận tại tài liệu này.
 
 ## [1.08A] - 2026-12-16
 
-### Added
-- **In-App Auto-Updater & Installer (`app_updater.go`)**: Download and install `.msi` / `.exe` GitHub Release assets directly inside SynoraDesk with live progress bar (`updater:progress`) and strict HTTPS GitHub domain verification.
-- **Markdown Release Notes (`MarkdownView.tsx`)**: XSS-safe Markdown rendering for GitHub release notes (headings, lists, bold/italic, code blocks, inline code, blockquotes, and clickable external links).
-- **Startup Auto-Check with Prompt & Skip Version**: Automatically checks for updates on launch (can be toggled on/off), always prompts the user before installing, and supports **"Skip This Version"** persisted in SQLite (`skipped_update_version`).
+### Thêm mới
+- **Tự động cập nhật & cài đặt trong ứng dụng (`app_updater.go`)**: Tải và cài đặt trực tiếp các gói `.msi` / `.exe` từ GitHub Releases ngay trong SynoraDesk kèm thanh tiến trình thời gian thực (`updater:progress`) và xác minh tên miền HTTPS GitHub nghiêm ngặt.
+- **Ghi chú phát hành dạng Markdown (`MarkdownView.tsx`)**: Hiển thị ghi chú phát hành an toàn (chống XSS) cho tiêu đề, danh sách, in đậm/nghiêng, khối mã, mã nội dòng, trích dẫn và liên kết ngoài.
+- **Tự động kiểm tra khi khởi động & Bỏ qua phiên bản**: Tự kiểm tra bản cập nhật lúc mở app (có thể bật/tắt), luôn hỏi xác nhận trước khi cài và hỗ trợ **"Bỏ qua phiên bản này"** lưu trong SQLite (`skipped_update_version`).
 
-### Changed
-- Improved semantic version comparison (`compareReleaseVersions`) to accurately detect newer releases without false positives.
+### Thay đổi
+- Cải thiện hàm so sánh phiên bản ngữ nghĩa (`compareReleaseVersions`) để phát hiện bản mới chính xác hơn, tránh báo nhầm.
 
 ---
 
 ## [1.07A] - 2026-12-15
 
-### Added
-- Full **Pterodactyl API v2** integration with automatic version & protocol detection (`v1` vs `v2`) via response headers, structural endpoint probing (`/api/application/eggs` vs `/api/application/nests`), and HTML metadata, plus manual override (`Auto` / `API v1` / `API v2`) in Panel settings.
-- Direct flat Eggs catalog (`AdminListAllEggs`, `/api/application/eggs`) and Tags API (`AdminListTags`, `/api/application/tags`) for Pterodactyl v2 panels with graceful v1 fallback.
-- Unified `<VersionBadge />` component displaying Pterodactyl API generation (`API v2` / `API v1`) and detected panel version across StatusBar, TopBar, Sidebar, Dashboard, Panel Manager, and Admin Overview.
-- Upgraded **Auto-Updater & In-App Installer** (`app_updater.go`, `UpdateCheckerModal.tsx`, `MarkdownView.tsx`): renders GitHub Release notes in Markdown, downloads & launches `.msi`/`.exe` installers directly inside the app with live progress, auto-checks on startup (asking before installing), and supports **"Skip This Version"** persistence.
-- High-throughput streaming file engine (`file_engine.go`, `LargeFilePreview.tsx`), bounded console ring buffer (`consoleBuffer.ts`), and resource manager (`internal/resource/`).
+### Thêm mới
+- Tích hợp đầy đủ **Pterodactyl API v2** kèm tự động nhận diện phiên bản & giao thức (`v1` vs `v2`) qua header phản hồi, dò cấu trúc endpoint (`/api/application/eggs` vs `/api/application/nests`) và metadata HTML, cùng tùy chọn ghi đè thủ công (`Auto` / `API v1` / `API v2`).
+- Danh mục Eggs phẳng trực tiếp (`AdminListAllEggs`, `/api/application/eggs`) và Tags API (`AdminListTags`, `/api/application/tags`) cho Panel v2, có cơ chế fallback mượt cho v1.
+- Component `<VersionBadge />` đồng nhất hiển thị thế hệ API (`API v2` / `API v1`) và phiên bản Panel trên StatusBar, TopBar, Sidebar, Dashboard, Panel Manager và Admin Overview.
+- Nâng cấp **Auto-Updater & Bộ cài trong ứng dụng** (`app_updater.go`, `UpdateCheckerModal.tsx`, `MarkdownView.tsx`).
+- Engine streaming tệp hiệu năng cao (`file_engine.go`, `LargeFilePreview.tsx`), bộ đệm vòng console có giới hạn (`consoleBuffer.ts`) và trình quản lý tài nguyên (`internal/resource/`).
 
-### Changed
-- Refactored monolithic `app.go` (4,240 lines → 357 lines) into 9 focused domain files (`app.go`, `app_security.go`, `app_panels.go`, `app_servers.go`, `app_files.go`, `app_admin.go`, `app_console.go`, `app_settings.go`, `app_diagnostics.go`) with shared `requireClientAPI()` / `requireAppAPI()` helpers.
-- Polished desktop UI styling: refined card hover elevation, dark/light theme API v1/v2 badges, crisp focus rings, table row hover states, and fixed light-mode account text contrast in Panel Manager.
-- Updated `ProbePermissions` to probe `/eggs` independently so Admin Eggs remains unlocked on Pterodactyl v2 panels.
+### Thay đổi
+- Tái cấu trúc tệp `app.go` nguyên khối (4.240 dòng → 357 dòng) thành 9 tệp theo miền nghiệp vụ (`app.go`, `app_security.go`, `app_panels.go`, `app_servers.go`, `app_files.go`, `app_admin.go`, `app_console.go`, `app_settings.go`, `app_diagnostics.go`) với helper dùng chung `requireClientAPI()` / `requireAppAPI()`.
+- Trau chuốt giao diện desktop: độ nổi hover cho thẻ, huy hiệu API v1/v2 cho Dark/Light theme, focus ring sắc nét, trạng thái hover hàng bảng và sửa tương phản chữ tài khoản ở chế độ sáng trong Panel Manager.
+- Cập nhật `ProbePermissions` để dò `/eggs` độc lập giúp tab Admin Eggs luôn mở khóa trên Pterodactyl v2.
 
 ---
 
 ## [1.06A] - 2026-11-28
 
-### Added
-- Starting Screen (`SplashScreen`) with progress bar and protective backdrop overlay while initializing security, panels, and accounts.
-- Admin Panel management views (`frontend/src/pages/admin/*`) for Nodes, Locations, Nests, Eggs, Allocations, Databases, Servers, Users, and Panel Settings.
-- Passcode-bound AES-256-GCM encryption (`SDPASS1\x00`) derived via Argon2id (`DerivePasscodeKey`) wrapping TPM 2.0 + Windows DPAPI (`SDTPM2`) for sensitive panel credentials.
-- Debug-only lock reset flag (`-debug-reset-lock`) and local debug recovery key (`//go:build debug`), completely excluded from production builds (`//go:build !debug`).
-- URL validation (`url_validation.go`, `safeUrl.ts`) and security audit documentation (`SECURITY_AUDIT.md`).
+### Thêm mới
+- Màn hình khởi động (`SplashScreen`) kèm thanh tiến trình và lớp nền bảo vệ khi khởi tạo bảo mật, Panel và tài khoản.
+- Các trang quản trị Admin Panel (`frontend/src/pages/admin/*`) cho Nodes, Locations, Nests, Eggs, Allocations, Databases, Servers, Users và Panel Settings.
+- Mã hóa AES-256-GCM gắn với passcode (`SDPASS1\x00`) dẫn xuất từ Argon2id (`DerivePasscodeKey`) bọc ngoài TPM 2.0 + Windows DPAPI (`SDTPM2`) cho thông tin đăng nhập Panel nhạy cảm.
+- Cờ xóa khóa chỉ dành cho bản debug (`-debug-reset-lock`) và khóa khôi phục cục bộ (`//go:build debug`), bị loại bỏ hoàn toàn ở bản production (`//go:build !debug`).
+- Xác thực URL (`url_validation.go`, `safeUrl.ts`) và tài liệu kiểm toán bảo mật (`SECURITY_AUDIT.md`).
 
-### Changed
-- Optimized TPM 2.0 KEK warm-up caching and panel/account startup loading latency.
-- Separated `EncryptSystem` (DPAPI + TPM 2.0 only) for boot-time metadata (`app_lock.dat`, `security_lockout.dat`) so lockout and lock state remain readable before unlock.
-- Updated WiX v7 installer configuration (`Package.wxs`, `build-msi.ps1`) to version `1.06A` (`1.0.6`).
+### Thay đổi
+- Tối ưu warm-up cache TPM 2.0 KEK và giảm độ trễ nạp Panel/tài khoản lúc khởi động.
+- Tách `EncryptSystem` (chỉ DPAPI + TPM 2.0) cho dữ liệu metadata lúc khởi động (`app_lock.dat`, `security_lockout.dat`) để trạng thái khóa vẫn đọc được trước khi mở khóa.
+- Cập nhật cấu hình bộ cài WiX v7 (`Package.wxs`, `build-msi.ps1`) lên phiên bản `1.06A` (`1.0.6`).
 
-### Security
-- Cleared in-memory passcode-derived AES keys (`ClearPasscodeKey`) on `LockSession` and `shutdown`; deleting `app_lock.dat` in production builds no longer allows decrypting `SDPASS1` panel credentials without the passcode.
-- Restricted **Debug Manager** tab and `Debug*` backend controls (`DebugSetTPMEnabled`, `DebugTestCryptoRoundtrip`, `DebugToggleDBConnection`) strictly to `//go:build debug` builds.
-- Enforced fail-closed `AppLockScreen` rendering whenever `isLocked` is true (defaulting to password mode if lock type is not yet resolved).
+### Bảo mật
+- Xóa khóa AES dẫn xuất từ passcode trong bộ nhớ (`ClearPasscodeKey`) khi `LockSession` và `shutdown`; xóa `app_lock.dat` ở bản production không thể giải mã thông tin Panel `SDPASS1` nếu không có passcode.
+- Giới hạn tab **Debug Manager** và các hàm `Debug*` chỉ hoạt động trong bản build `//go:build debug`.
+- Bắt buộc hiển thị `AppLockScreen` fail-closed bất cứ khi nào `isLocked` là `true`.
 
-### Fixed
-- Fixed startup race condition where `GetLockType`, `GetPanels`, `GetActivePanel`, and `checkSessionLock` could run before `startup()` finished initializing SQLite and `panelManager`, causing empty panel/DB views or hidden lock screen until reload.
-- Added silent upgrade migration on startup/unlock: legacy `SDPASS1`-sealed `security_lockout.dat` files no longer trigger a false 15-minute lockout, and pre-`SDPASS1` `app_lock.dat` configurations automatically migrate panel keys on first unlock.
-- Fixed unstyled current-passcode input and surfaced backend lockout/passcode error messages in `SecuritySettingsCard.tsx`.
-- Added missing `security.lockedOutInputBlocked` and `security.lockedOutInputBlockedDesc` keys to `en.json` and `vi.json`.
+### Sửa lỗi
+- Khắc phục race condition lúc khởi động khi `GetLockType`, `GetPanels`, `GetActivePanel` và `checkSessionLock` chạy trước khi `startup()` hoàn tất khởi tạo SQLite và `panelManager`.
+- Bổ sung nâng cấp chuyển đổi âm thầm cho tệp `security_lockout.dat` cũ và tự động migrate khóa Panel trước `SDPASS1` ở lần mở khóa đầu tiên.
+- Sửa lỗi input passcode hiện tại thiếu style và hiển thị rõ thông báo lỗi từ backend trong `SecuritySettingsCard.tsx`.
+- Bổ sung khóa dịch `security.lockedOutInputBlocked` và `security.lockedOutInputBlockedDesc` vào `en.json` và `vi.json`.
 
 ---
 
 ## [1.05A] - 2026-11-24
 
-### Added
-- `ErrorBoundary` wrapper around workspace tabs and detached windows to prevent blank-screen crashes on render errors.
-- Backend security preference endpoints (`GetSecurityPreferences`, `SetSecurityPreferences`) to persist `security_lock_on_launch` and `security_autolock_minutes`.
+### Thêm mới
+- Lớp bọc `ErrorBoundary` quanh các tab không gian làm việc và cửa sổ phụ để ngăn treo trắng màn hình khi lỗi render.
+- Endpoint backend (`GetSecurityPreferences`, `SetSecurityPreferences`) lưu `security_lock_on_launch` và `security_autolock_minutes`.
 
-### Changed
-- Improved console log line wrapping (`word-break: break-all`) for long output lines.
-- Completed English and Vietnamese (`en`/`vi`) translations for Server Detail and Server IDE views.
+### Thay đổi
+- Cải thiện xuống dòng cho các dòng log console quá dài (`word-break: break-all`).
+- Hoàn thiện bản dịch tiếng Anh và tiếng Việt (`en`/`vi`) cho Server Detail và Server IDE.
 
-### Fixed
-- Fixed a `ReferenceError` when opening Server Detail caused by accessing the translation helper before hook initialization.
-- Fixed App Lock settings being lost on reinstall by backing up DPAPI-encrypted `app_lock` and `app_lock_type` in SQLite `settings` and restoring `app_lock.dat` automatically on startup.
-- Refined missing-lockout-file detection so fresh installations without an app lock are not falsely locked out.
+### Sửa lỗi
+- Sửa lỗi `ReferenceError` khi mở Server Detail do gọi helper dịch trước khi hook khởi tạo.
+- Sửa lỗi mất cài đặt Khóa ứng dụng sau khi cài lại bằng cách sao lưu `app_lock` và `app_lock_type` đã mã hóa DPAPI trong bảng SQLite `settings`.
+- Cải thiện phát hiện thiếu tệp lockout để bản cài mới chưa bật khóa không bị khóa nhầm.
 
-### Removed
-- Removed standalone SFTP Explorer and MySQL Database Manager navigation entry points from the active workspace UI.
+### Gỡ bỏ
+- Gỡ bỏ lối vào SFTP Explorer và MySQL Database Manager khỏi thanh điều hướng chính.
 
 ---
 
 ## [1.04A] - 2026-11-22
 
-### Added
-- Batched backend console streaming and `requestAnimationFrame` frontend flushing for high-throughput Wings console logs.
-- Full 24-bit TrueColor RGB and 256-color xterm ANSI parsing with memoized console lines.
-- Global file clipboard (`fileClipboard.ts`) supporting Copy, Cut, and Paste across directories and servers in File Manager and `ServerIDE`.
-- Multi-tab `ServerIDE` file tree and synchronized Monaco editor state.
+### Thêm mới
+- Truyền luồng log console theo lô ở backend và flush bằng `requestAnimationFrame` ở frontend cho log Wings tốc độ cao.
+- Hỗ trợ đầy đủ phân tích mã màu ANSI 24-bit TrueColor RGB và 256-color xterm kèm memoize từng dòng log.
+- Clipboard tệp toàn cục (`fileClipboard.ts`) hỗ trợ Copy, Cut và Paste giữa các thư mục và máy chủ.
+- Cây tệp `ServerIDE` đa tab đồng bộ với trạng thái Monaco Editor.
 
-### Security
-- Restricted `DownloadServerFileTo` destination directories to prevent arbitrary writes to system or Windows Startup paths.
-- Enforced `checkSessionLock()` across backend IPC methods and required current passcode verification before changing lock settings.
-- Removed `dangerouslySetInnerHTML` in `TwoFactorQRCode.tsx` to prevent Stored XSS from panel-supplied SVG payloads.
-- Removed plaintext password/hash storage from `localStorage`, moving all passcode verification and storage to Windows DPAPI-protected files.
-- Added tamper detection when `security_lockout.dat` is missing on locked installations.
-- Configured MySQL client TLS (`TLSConfig = "true"`) and structured `mysql.Config` DSN construction.
-- Capped concurrent detached windows at 5 to prevent resource exhaustion.
-- Added `url.QueryEscape` for file and directory query parameters in Pterodactyl REST requests.
-- Added `redactingWriter` in `internal/logger` to redact sensitive fields (`token`, `password`, `key`, `secret`, `authorization`, `credential`, `api_key`, `apikey`) from logs.
+### Bảo mật
+- Giới hạn thư mục đích của `DownloadServerFileTo` để ngăn ghi đè vào đường dẫn hệ thống hoặc Startup của Windows.
+- Bắt buộc kiểm tra `checkSessionLock()` trên các phương thức IPC và yêu cầu xác thực passcode hiện tại trước khi đổi cài đặt khóa.
+- Loại bỏ `dangerouslySetInnerHTML` trong `TwoFactorQRCode.tsx` để phòng chống Stored XSS.
+- Gỡ bỏ việc lưu mật khẩu/hash dạng văn bản thuần trong `localStorage`, chuyển toàn bộ sang tệp được Windows DPAPI bảo vệ.
+- Bổ sung phát hiện can thiệp khi thiếu `security_lockout.dat` ở bản cài đã bật khóa.
+- Bật TLS cho MySQL client (`TLSConfig = "true"`) và xây dựng DSN qua `mysql.Config`.
+- Giới hạn tối đa 5 cửa sổ tách rời đồng thời.
+- Bổ sung `url.QueryEscape` cho tham số tệp/thư mục trong các yêu cầu REST tới Pterodactyl.
+- Bổ sung `redactingWriter` trong `internal/logger` để che dấu các trường nhạy cảm trong log.
 
 ---
 
 ## [1.03A] - 2026-11-19
 
-### Added
-- WiX Toolset v7 `.msi` installer pipeline (`installer/wix/Package.wxs` and `installer/wix/build-msi.ps1`).
-- Multi-tab guard (`multiTabGuard.ts`) and single-instance lock (`SingleInstanceLock`) to prevent conflicting sessions.
-- System Diagnostics modal (`GetSystemDiagnostics`) reporting Windows build/UBR, CPU count, WebView2 runtime version, and SQLite WAL status.
+### Thêm mới
+- Quy trình đóng gói bộ cài `.msi` bằng WiX Toolset v7 (`installer/wix/Package.wxs` và `installer/wix/build-msi.ps1`).
+- Bảo vệ đa tab (`multiTabGuard.ts`) và khóa đơn tiến trình (`SingleInstanceLock`).
+- Hộp thoại Chẩn đoán hệ thống (`GetSystemDiagnostics`) hiển thị Windows build/UBR, số nhân CPU, phiên bản WebView2 và trạng thái SQLite WAL.
 
-### Fixed
-- Fixed application data and WebView2 cache directory path to `%APPDATA%\SynoraDesk` with automatic migration from legacy `%APPDATA%\PteroDesk` and cleanup of `.exe`-named WebView2 folders.
+### Sửa lỗi
+- Chuẩn hóa thư mục dữ liệu ứng dụng và cache WebView2 sang `%APPDATA%\SynoraDesk` kèm tự động di chuyển từ `%APPDATA%\PteroDesk` cũ.
 
 ---
 
 ## [1.02A] - 2026-11-19
 
-### Added
-- Cryptographic App Lock (PIN or password) with Argon2 hashing and persistent anti-brute-force `LockoutManager` (`security_lockout.dat` protected by DPAPI + HMAC-SHA256) and optional `WipeAllData`.
-- Wallpaper Customizer Studio (`WallpaperCustomizerModal.tsx`) with zoom, 9-point positioning, blur, opacity, and cover/contain modes.
-- Frameless custom title bar, window geometry persistence (`window_state.json`), and detached standalone windows.
-- Global zoom hotkeys (`Ctrl +`, `Ctrl -`, `Ctrl 0`, `Ctrl + Wheel`) persisted in `localStorage`.
-- Panel favicon detection, 2FA QR code display, and bilingual (`en`/`vi`) i18n support.
+### Thêm mới
+- Khóa ứng dụng mã hóa (PIN hoặc Mật khẩu) bằng Argon2 kèm `LockoutManager` chống brute-force (`security_lockout.dat` bảo vệ bởi DPAPI + HMAC-SHA256) và tùy chọn `WipeAllData`.
+- Trình tùy chỉnh hình nền (`WallpaperCustomizerModal.tsx`) với zoom, căn 9 điểm, độ mờ, độ trong suốt và chế độ cover/contain.
+- Thanh tiêu đề tùy chỉnh không viền, lưu vị trí/kích thước cửa sổ (`window_state.json`) và cửa sổ phụ độc lập.
+- Phím tắt thu phóng toàn cục (`Ctrl +`, `Ctrl -`, `Ctrl 0`, `Ctrl + Con lăn chuột`) lưu trong `localStorage`.
+- Tự động nhận diện favicon Panel, hiển thị mã QR 2FA và hỗ trợ song ngữ (`en`/`vi`).
 
 ---
 
 ## [1.0.0] - 2026-11-16
 
-### Added
-- Initial Windows x64 desktop application built with Wails v2, Go, and React 19.
-- Pure-Go SQLite database (`modernc.org/sqlite`) with WAL mode and automatic schema migrations.
-- Multi-panel manager with Windows DPAPI credential encryption and connection testing.
-- Pterodactyl API discovery registry and compatibility reporting for 1.x and 2.x panels.
-- Server console (Wings WebSocket), power controls, file manager, backups, databases, allocations, startup, and subuser management.
-- Application API admin views for users, servers, nodes, locations, nests, eggs, allocations, and databases.
+### Thêm mới
+- Phiên bản đầu tiên của ứng dụng desktop Windows x64 xây dựng bằng Wails v2, Go và React 19.
+- Cơ sở dữ liệu SQLite thuần Go (`modernc.org/sqlite`) chế độ WAL và tự động migration schema.
+- Quản lý đa Panel với mã hóa thông tin đăng nhập bằng Windows DPAPI và kiểm tra kết nối.
+- Bộ nhận diện Pterodactyl API và báo cáo tương thích cho Panel 1.x và 2.x.
+- Console máy chủ (Wings WebSocket), điều khiển nguồn, quản lý tệp, sao lưu, cơ sở dữ liệu, allocation, startup và phân quyền subuser.
+- Các trang quản trị Application API cho users, servers, nodes, locations, nests, eggs, allocations và databases.

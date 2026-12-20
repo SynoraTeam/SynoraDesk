@@ -1,32 +1,32 @@
-# Development Guide
+# Hướng dẫn phát triển
 
-## Tech Stack & Dependencies
+## Công nghệ & Thư viện
 
 - **Backend (`go.mod`):**
-  - Module: `pterodesk` (Go `1.26.0` in `go.mod`; CI runs on Go `1.23+`)
-  - Desktop framework: `github.com/wailsapp/wails/v2 v2.17.1`
-  - SQLite driver: `modernc.org/sqlite` (pure Go, WAL mode)
+  - Module: `pterodesk` (Go `1.26.0` trong `go.mod`; CI chạy trên Go `1.23+`)
+  - Khung ứng dụng desktop: `github.com/wailsapp/wails/v2 v2.17.1`
+  - Driver SQLite: `modernc.org/sqlite` (thuần Go, chế độ WAL)
   - WebSocket: `github.com/gorilla/websocket`
-  - Logging: `github.com/rs/zerolog`
-  - Crypto & Windows APIs: `golang.org/x/crypto` (Argon2), `golang.org/x/sys`
+  - Ghi log: `github.com/rs/zerolog`
+  - Mã hóa & Windows API: `golang.org/x/crypto` (Argon2), `golang.org/x/sys`
 - **Frontend (`frontend/package.json`):**
   - React `19.1.0`, TypeScript `5.6.3`, Vite `7.0.0`
-  - State: `zustand`
-  - Editor & UI: `@monaco-editor/react`, `monaco-editor`, `@astryxdesign/core`, `@stylexjs/stylex`, `lucide-react`, `qrcode.react`, `@tanstack/react-virtual`
+  - Quản lý trạng thái: `zustand`
+  - Trình soạn thảo & UI: `@monaco-editor/react`, `monaco-editor`, `@astryxdesign/core`, `@stylexjs/stylex`, `lucide-react`, `qrcode.react`, `@tanstack/react-virtual`
 
-## Development Environment Setup
+## Thiết lập môi trường phát triển
 
-Because `internal/security/dpapi_windows.go`, `diagnostics_windows.go`, and `restart_windows.go` target Windows APIs, backend compilation and desktop runs require **Windows (x64)**.
+Vì `internal/security/dpapi_windows.go`, `diagnostics_windows.go` và `restart_windows.go` sử dụng Windows API trực tiếp, việc biên dịch backend và chạy ứng dụng desktop yêu cầu **Windows (x64)**.
 
-1. **Install prerequisites:**
+1. **Cài đặt công cụ cần thiết:**
    - [Go](https://go.dev/dl/) (1.23+)
-   - [Node.js](https://nodejs.org/) (24+, matching `.github/workflows/ci.yml`)
+   - [Node.js](https://nodejs.org/) (24+, khớp với `.github/workflows/ci.yml`)
    - Microsoft Edge WebView2 Runtime
    - Wails CLI v2:
      ```powershell
      go install github.com/wailsapp/wails/v2/cmd/wails@latest
      ```
-2. **Install project dependencies:**
+2. **Cài đặt thư viện dự án:**
    ```powershell
    go mod download
    cd frontend
@@ -34,75 +34,75 @@ Because `internal/security/dpapi_windows.go`, `diagnostics_windows.go`, and `res
    cd ..
    ```
 
-## Running in Development Mode
+## Chạy chế độ phát triển (Dev)
 
-From the repository root, start Wails with live frontend hot-reload:
+Tại thư mục gốc repository, khởi chạy Wails với hot-reload giao diện trực tiếp:
 
 ```powershell
 wails dev
 ```
 
-`wails.json` is configured to run `npm run dev` in `frontend/` and watch Go changes automatically.
+`wails.json` đã được cấu hình tự chạy `npm run dev` trong `frontend/` và tự động theo dõi thay đổi của mã Go.
 
-To run only the Vite dev server for UI work (without Go IPC):
+Nếu chỉ muốn chạy Vite dev server để chỉnh giao diện (không có Go IPC):
 
 ```powershell
 cd frontend
 npm run dev
 ```
 
-## Building the Application
+## Build ứng dụng
 
-### 1. Build Frontend Assets
+### 1. Build Frontend
 ```powershell
 cd frontend
 npm run build
 cd ..
 ```
-This runs `tsc && vite build` and outputs to `frontend/dist/`, which Go embeds via `//go:embed all:frontend/dist` in `main.go`.
+Lệnh này chạy `tsc && vite build` và xuất kết quả ra `frontend/dist/`, nơi Go sẽ nhúng qua chỉ thị `//go:embed all:frontend/dist` trong `main.go`.
 
-### 2. Build the Desktop Executable
+### 2. Build tệp thực thi Desktop
 ```powershell
 wails build -platform windows/amd64 -s
 ```
-Output binary is written to `build/bin/pterodesk.exe` (configured via `outputfilename` in `wails.json`).
+Tệp thực thi đầu ra được ghi tại `build/bin/pterodesk.exe` (cấu hình qua `outputfilename` trong `wails.json`).
 
-### 3. Build the Windows MSI Installer (Optional)
-Requires **WiX Toolset v7**:
+### 3. Build bộ cài Windows MSI (Tùy chọn)
+Yêu cầu **WiX Toolset v7**:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\installer\wix\build-msi.ps1
 ```
-This packages `build/bin/pterodesk.exe` into `build/bin/SynoraDesk-Installer-v1.05A-x64.msi`.
+Lệnh này đóng gói `build/bin/pterodesk.exe` thành tệp cài đặt `.msi` trong thư mục `build/bin/`.
 
-## Running Tests
+## Chạy kiểm thử (Tests)
 
-### Backend Tests
+### Kiểm thử Backend
 ```powershell
 go test -v ./...
 ```
-Note: `main.go` embeds `frontend/dist`. If `frontend/dist` does not exist yet (such as in a clean CI checkout), build the frontend first or create a placeholder `frontend/dist/index.html` as done in `.github/workflows/ci.yml`.
+Lưu ý: `main.go` nhúng `frontend/dist`. Nếu `frontend/dist` chưa tồn tại (ví dụ khi checkout mới trên CI), hãy build frontend trước hoặc tạo tệp tạm `frontend/dist/index.html` giống như trong `.github/workflows/ci.yml`.
 
-### Frontend Typecheck & Build Verification
+### Kiểm tra TypeScript & Build Frontend
 ```powershell
 cd frontend
 npm run build
 ```
 
-## Source Code Layout
+## Cấu trúc mã nguồn
 
-- **Root (`*.go`):** Entry point (`main.go`), Wails IPC methods (`app.go`), app constants and `%APPDATA%\SynoraDesk` paths (`version.go`), Windows diagnostics (`diagnostics_windows.go`), and restart helpers (`restart_windows.go`, `restart_other.go`).
-- **`internal/api/`:** `HTTPClient`, `ClientAPI`, `ApplicationAPI`, `ServerWebSocket`, error types, and API models.
-- **`internal/panel/`:** Panel CRUD, credential encryption wiring, and connection testing.
-- **`internal/database/`:** SQLite schema migrations, panel/activity/recent-server/settings queries.
-- **`internal/pterodactyl/discovery/`:** Panel version parsing, capability evaluation, compatibility report, and permission registry.
-- **`internal/security/`:** `CredentialStore`, Windows DPAPI wrapper, and `LockoutManager`.
-- **`internal/logger/`:** Zerolog initialization and sensitive-field redaction.
-- **`frontend/src/`:** React pages, components, Zustand stores, i18n bundles, and generated `wailsjs/` bindings.
+- **Thư mục gốc (`*.go`):** Điểm khởi chạy (`main.go`), các phương thức Wails IPC (`app.go`, `app_*.go`), hằng số ứng dụng và đường dẫn `%APPDATA%\SynoraDesk` (`version.go`), chẩn đoán Windows (`diagnostics_windows.go`) và hàm khởi động lại (`restart_windows.go`, `restart_other.go`).
+- **`internal/api/`:** `HTTPClient`, `ClientAPI`, `ApplicationAPI`, `ServerWebSocket`, các kiểu lỗi và mô hình dữ liệu API.
+- **`internal/panel/`:** CRUD Panel, kết nối mã hóa thông tin đăng nhập và kiểm tra kết nối.
+- **`internal/database/`:** Migration SQLite, truy vấn panel/activity/recent-server/settings.
+- **`internal/pterodactyl/discovery/`:** Phân tích phiên bản Panel, đánh giá năng lực, báo cáo tương thích và danh mục quyền.
+- **`internal/security/`:** `CredentialStore`, mã hóa Windows DPAPI/TPM 2.0 và `LockoutManager`.
+- **`internal/logger/`:** Khởi tạo Zerolog và che dấu trường dữ liệu nhạy cảm.
+- **`frontend/src/`:** Các trang React, component, Zustand store, tệp ngôn ngữ i18n và binding `wailsjs/` tự sinh.
 
-## Debugging and Troubleshooting
+## Gỡ lỗi & Khắc phục sự cố
 
-- **Application Logs:** Written to `%APPDATA%\SynoraDesk\logs\pterodesk_YYYY-MM-DD.log`. Sensitive fields are automatically redacted by `redactingWriter`.
-- **In-App Diagnostics:** Open **Settings → System Diagnostics** to inspect Windows build/UBR, CPU count, WebView2 runtime version, and SQLite WAL status.
-- **WebView2 DevTools:** In `wails dev`, right-click inside the window and select **Inspect** (or press `F12` / `Ctrl+Shift+I`) to open Edge DevTools for frontend debugging.
-- **Resetting Local State:** Delete `%APPDATA%\SynoraDesk\data` while the app is closed to clear the SQLite database, app lock verifier, and lockout state.
+- **Log ứng dụng:** Ghi tại `%APPDATA%\SynoraDesk\logs\pterodesk_YYYY-MM-DD.log`. Các trường nhạy cảm được tự động che dấu bởi `redactingWriter`.
+- **Chẩn đoán tích hợp:** Mở **Cài đặt → Chẩn đoán hệ thống** để kiểm tra Windows build/UBR, số nhân CPU, phiên bản WebView2 runtime và trạng thái SQLite WAL.
+- **WebView2 DevTools:** Khi chạy `wails dev`, nhấn chuột phải trong cửa sổ và chọn **Inspect** (hoặc nhấn `F12` / `Ctrl+Shift+I`) để mở Edge DevTools.
+- **Đặt lại dữ liệu cục bộ:** Đóng ứng dụng rồi xóa thư mục `%APPDATA%\SynoraDesk\data` để làm mới cơ sở dữ liệu SQLite, mã xác thực khóa và trạng thái khóa tạm.

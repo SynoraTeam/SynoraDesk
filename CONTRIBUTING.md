@@ -1,72 +1,72 @@
-# Contributing to SynoraDesk
+# Đóng góp cho SynoraDesk
 
-Thank you for your interest in contributing to SynoraDesk.
+Cảm ơn bạn đã quan tâm và muốn đóng góp cho **SynoraDesk**!
 
-## Prerequisites
+## Yêu cầu môi trường
 
-Because SynoraDesk currently uses Windows-specific APIs (Windows DPAPI, Windows Registry diagnostics, and Edge WebView2), active development and full builds must be performed on **Windows (x64)**:
+Do SynoraDesk hiện sử dụng các API riêng của Windows (Windows DPAPI, chẩn đoán Windows Registry và Edge WebView2), việc phát triển và build đầy đủ cần thực hiện trên **Windows (x64)**:
 
-- **Go:** 1.23+ (module targets Go 1.26)
-- **Node.js:** 24+ (with `npm`)
+- **Go:** 1.23+ (module nhắm tới Go 1.26)
+- **Node.js:** 24+ (kèm `npm`)
 - **Wails CLI v2:** `go install github.com/wailsapp/wails/v2/cmd/wails@latest`
 - **Microsoft Edge WebView2 Runtime**
 
-See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for full environment setup and build instructions.
+Xem chi tiết thiết lập môi trường và lệnh build tại [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
-## Getting Started
+## Bắt đầu nhanh
 
-1. **Fork** the repository on GitHub (`synoraww/SynoraDesk`).
-2. **Clone** your fork locally:
+1. **Fork** repository trên GitHub (`synoraww/SynoraDesk`).
+2. **Clone** bản fork về máy:
    ```powershell
-   git clone https://github.com/<your-username>/SynoraDesk.git
+   git clone https://github.com/<tai-khoan-cua-ban>/SynoraDesk.git
    cd SynoraDesk
    ```
-3. **Install dependencies:**
+3. **Cài đặt thư viện:**
    ```powershell
    go mod download
-   cd frontend && npm ci && cd ..
+   cd frontend; npm ci; cd ..
    ```
 
-## Branching Workflow
+## Quy trình tạo nhánh (Branching)
 
-Create a dedicated branch from `main` for each change:
+Tạo một nhánh riêng từ `main` cho mỗi thay đổi:
 
-- `feat/<short-description>` — new features or enhancements
-- `fix/<short-description>` — bug fixes
-- `docs/<short-description>` — documentation updates
-- `refactor/<short-description>` — code refactoring without behavior changes
+- `feat/<mo-ta-ngan>` — tính năng mới hoặc cải tiến
+- `fix/<mo-ta-ngan>` — sửa lỗi
+- `docs/<mo-ta-ngan>` — cập nhật tài liệu
+- `refactor/<mo-ta-ngan>` — tái cấu trúc mã nguồn không đổi hành vi
 
-## Commit Conventions
+## Quy ước Commit
 
-Use clear, concise [Conventional Commits](https://www.conventionalcommits.org/) messages:
+Sử dụng chuẩn [Conventional Commits](https://www.conventionalcommits.org/) ngắn gọn, rõ nghĩa:
 
 ```text
-<type>(<optional-scope>): <short summary>
+<type>(<scope-tuy-chon>): <tom-tat-ngan>
 ```
 
-Common types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `security`.
+Các loại phổ biến: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `security`.
 
-## Pre-Submission Checks
+## Kiểm tra trước khi gửi Pull Request
 
-Before opening a Pull Request, ensure all checks pass locally:
+Trước khi mở PR, vui lòng đảm bảo các bước sau đều thành công trên máy:
 
-1. **Frontend typecheck and build:**
+1. **Kiểm tra TypeScript & build Frontend:**
    ```powershell
    cd frontend
    npm run build
    ```
-2. **Backend Go unit tests:**
+2. **Chạy unit test Backend Go:**
    ```powershell
    go test -v ./...
    ```
-3. **Full Wails desktop build (recommended):**
+3. **Build đầy đủ Wails desktop (khuyên dùng):**
    ```powershell
    wails build -platform windows/amd64 -s
    ```
 
-## Pull Request Process
+## Quy trình Pull Request
 
-1. Keep PRs focused on a single concern or issue.
-2. Update relevant documentation if you change behavior, configuration, or commands.
-3. Describe what changed, why it was needed, and how you tested it in the PR description.
-4. Ensure CI workflows (`.github/workflows/ci.yml`) pass on your branch.
+1. Giữ mỗi PR tập trung vào một vấn đề hoặc tính năng duy nhất.
+2. Cập nhật tài liệu liên quan nếu bạn thay đổi hành vi, cấu hình hoặc lệnh.
+3. Mô tả rõ nội dung thay đổi, lý do thực hiện và cách đã kiểm thử trong mô tả PR.
+4. Đảm bảo workflow CI (`.github/workflows/ci.yml`) vượt qua trên nhánh của bạn.

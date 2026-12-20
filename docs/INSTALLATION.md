@@ -1,64 +1,64 @@
-# Installation & User Guide
+# Hướng dẫn cài đặt & sử dụng
 
-## System Requirements
+## Yêu cầu hệ thống
 
-- **Operating System:** Windows 10 or Windows 11 (64-bit / `x64`)
-- **Runtime:** Microsoft Edge WebView2 Runtime (built into Windows 11 and most Windows 10 systems; downloadable from Microsoft if missing)
-- **Pterodactyl Panel:** Access to one or more Pterodactyl Panel instances (1.x or 2.x) over HTTPS/HTTP
+- **Hệ điều hành:** Windows 10 hoặc Windows 11 (64-bit / `x64`)
+- **Runtime:** Microsoft Edge WebView2 Runtime (có sẵn trên Windows 11 và đa số Windows 10; có thể tải từ Microsoft nếu bị thiếu)
+- **Pterodactyl Panel:** Quyền truy cập một hoặc nhiều Panel Pterodactyl (1.x hoặc 2.x) qua HTTPS/HTTP
 
-## Downloading and Installing
+## Tải xuống và cài đặt
 
-Download the latest release from [GitHub Releases](https://github.com/synoraww/SynoraDesk/releases):
+Tải phiên bản mới nhất tại [GitHub Releases](https://github.com/synoraww/SynoraDesk/releases):
 
-- **MSI Installer (`SynoraDesk-Installer-*.msi`):**
-  1. Run the `.msi` package.
-  2. Accept the license agreement and choose the installation folder (defaults to `C:\Program Files\SynoraDesk`).
-  3. Complete installation. Desktop and Start Menu shortcuts are created automatically, with an option to launch SynoraDesk immediately.
-- **Portable Executable (`*.exe`):**
-  1. Place the executable in any folder of your choice.
-  2. Double-click to run. Application data is stored in `%APPDATA%\SynoraDesk`, so renaming or moving the executable preserves your configuration.
+- **Bộ cài MSI (`SynoraDesk-Installer-*.msi`):**
+  1. Chạy gói cài đặt `.msi`.
+  2. Chấp nhận điều khoản và chọn thư mục cài đặt (mặc định `C:\Program Files\SynoraDesk`).
+  3. Hoàn tất cài đặt. Lối tắt trên Desktop và Start Menu sẽ được tạo tự động, kèm tùy chọn mở SynoraDesk ngay.
+- **Bản chạy trực tiếp Portable (`*.exe`):**
+  1. Đặt tệp `.exe` ở bất kỳ thư mục nào bạn muốn.
+  2. Nhấn đúp để chạy. Dữ liệu ứng dụng được lưu tại `%APPDATA%\SynoraDesk`, vì vậy đổi tên hay di chuyển tệp `.exe` vẫn giữ nguyên toàn bộ cấu hình.
 
-## Initial Configuration
+## Thiết lập ban đầu
 
-1. On first launch, review and accept the Welcome / Terms dialog.
-2. *(Optional)* Configure **App Lock** in **Settings → Security**:
-   - Enable PIN or Password lock.
-   - Configure whether to lock on launch, auto-lock timeout, and anti-brute-force lockout thresholds.
-   - Optionally enable auto-wipe if maximum failed attempts are exceeded (disabled by default).
+1. Ở lần mở đầu tiên, xem và chấp nhận hộp thoại Chào mừng / Điều khoản.
+2. *(Tùy chọn)* Bật **Khóa ứng dụng** trong **Cài đặt → Bảo mật**:
+   - Kích hoạt khóa bằng mã PIN hoặc Mật khẩu.
+   - Tùy chỉnh khóa khi khởi động, thời gian tự động khóa khi không dùng và ngưỡng chống dò mật khẩu.
+   - Có thể bật tùy chọn tự xóa dữ liệu khi vượt quá số lần nhập sai cho phép (mặc định tắt).
 
-## Connecting a Pterodactyl Panel
+## Kết nối Pterodactyl Panel
 
-### 1. Generate API Keys in Pterodactyl
-- **Client API Key** *(required for server console, files, backups, databases, and account management)*:
-  In your Pterodactyl Panel web UI, go to **Account → API Credentials**, create a new API key, and copy the token.
-- **Application API Key** *(optional, required for Admin section)*:
-  In your Pterodactyl Panel Admin area, go to **Application API**, create a key with the required Read/Write permissions, and copy the token.
+### 1. Tạo API Key trong Pterodactyl
+- **Client API Key** *(bắt buộc cho Console, Tệp, Sao lưu, Cơ sở dữ liệu và tài khoản máy chủ)*:
+  Trong giao diện web Pterodactyl Panel, vào **Account → API Credentials**, tạo API Key mới rồi sao chép token.
+- **Application API Key** *(tùy chọn, cần cho khu vực Quản trị)*:
+  Trong trang quản trị Admin của Pterodactyl Panel, vào **Application API**, tạo key với quyền Read/Write cần thiết rồi sao chép token.
 
-### 2. Add the Panel in SynoraDesk
-1. Open **Account Manager** from the sidebar (or click **Add Panel** on the Dashboard).
-2. Click **Add Panel** and enter:
-   - **Panel Name** (display label)
-   - **Panel URL** (e.g. `https://panel.example.com`)
-   - **Client API Key** and/or **Application API Key**
-3. Save the panel, click **Test Connection** to verify reachability, and set it as **Active**.
+### 2. Thêm Panel vào SynoraDesk
+1. Mở **Quản lý tài khoản / Panel** trên Sidebar (hoặc bấm **Thêm Panel** trên Dashboard).
+2. Bấm **Thêm Panel** và nhập:
+   - **Tên Panel** (nhãn hiển thị)
+   - **Đường dẫn Panel URL** (ví dụ: `https://panel.example.com`)
+   - **Client API Key** và/hoặc **Application API Key**
+3. Lưu Panel, bấm **Kiểm tra kết nối** để xác minh khả năng truy cập, sau đó chọn **Đặt làm hoạt động (Active)**.
 
-## Basic Usage
+## Sử dụng cơ bản
 
-- **Switching Panels:** Use the Panel Manager or top/status bar controls to switch between saved panels.
-- **Managing Servers:** Open **Servers** from the sidebar and select any server to access Console, Files, Server IDE, Databases, Network, Startup, Backups, Subusers, and Settings.
-- **Detached Windows:** Pop out server consoles or editor views into standalone windows (up to 5 concurrent detached windows).
-- **Zoom Controls:** Use `Ctrl +`, `Ctrl -`, `Ctrl 0`, or `Ctrl + Mouse Wheel` to adjust UI zoom between 50% and 200%.
-- **Reload / Re-probe:** Press `F5` to refresh panel latency and re-probe Application API permissions.
+- **Chuyển đổi Panel:** Dùng trình Quản lý Panel hoặc thanh trạng thái/thanh trên cùng để chuyển nhanh giữa các Panel đã lưu.
+- **Quản lý máy chủ:** Mở mục **Máy chủ (Servers)** trên Sidebar và chọn máy chủ để dùng Console, Quản lý tệp, Server IDE, Cơ sở dữ liệu, Mạng, Startup, Sao lưu, Subuser và Cài đặt.
+- **Cửa sổ phụ độc lập:** Tách Console hoặc trình soạn thảo tệp ra cửa sổ riêng (tối đa 5 cửa sổ tách rời cùng lúc).
+- **Thu phóng giao diện:** Dùng `Ctrl +`, `Ctrl -`, `Ctrl 0` hoặc `Ctrl + Con lăn chuột` để chỉnh tỷ lệ từ `50%` đến `200%`.
+- **Làm mới / Dò lại quyền:** Nhấn `F5` để đo lại độ trễ Panel và kiểm tra lại quyền Application API.
 
-## Troubleshooting
+## Khắc phục sự cố
 
-- **Application fails to start or shows a blank window:**
-  Ensure the **Microsoft Edge WebView2 Runtime** is installed on Windows.
-- **Admin tabs show as locked or unavailable:**
-  Verify that your panel entry includes a valid **Application API Key** with read permissions for the corresponding Pterodactyl resource, then press `F5` to re-probe permissions.
-- **API errors (`401 Unauthorized` / `403 Forbidden` / `429 Too Many Requests`):**
-  Check that your API key has not been revoked, your IP is allowed (if IP restrictions were set on the key), and wait briefly if panel rate limits were triggered.
-- **WebSocket console fails to connect:**
-  Confirm that your Client API key is valid and that the Wings node's WebSocket endpoint is reachable from your machine.
-- **Forgotten App Lock passcode or corrupted local state:**
-  Close SynoraDesk and remove `%APPDATA%\SynoraDesk\data` to reset all local panels and settings. (Encrypted credentials are tied to your current Windows user account via DPAPI.)
+- **Ứng dụng không mở được hoặc trắng màn hình:**
+  Kiểm tra máy đã cài **Microsoft Edge WebView2 Runtime** hay chưa.
+- **Các tab Quản trị bị khóa hoặc không khả dụng:**
+  Đảm bảo Panel đã nhập **Application API Key** hợp lệ có quyền đọc tài nguyên tương ứng trên Pterodactyl, rồi nhấn `F5` để dò lại quyền.
+- **Lỗi API (`401 Unauthorized` / `403 Forbidden` / `429 Too Many Requests`):**
+  Kiểm tra API Key chưa bị thu hồi, địa chỉ IP được phép truy cập (nếu có giới hạn IP), hoặc chờ vài giây nếu chạm giới hạn tốc độ (rate limit).
+- **Console WebSocket không kết nối được:**
+  Xác nhận Client API Key hợp lệ và máy bạn kết nối được tới endpoint WebSocket của node Wings.
+- **Quên mã PIN/Mật khẩu hoặc lỗi dữ liệu cục bộ:**
+  Đóng SynoraDesk và xóa thư mục `%APPDATA%\SynoraDesk\data` để đặt lại toàn bộ Panel và cài đặt. *(Thông tin đăng nhập mã hóa gắn liền với tài khoản Windows hiện tại qua DPAPI.)*

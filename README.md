@@ -1,6 +1,12 @@
 <div align="center">
 
-# 🦅 SynoraDesk
+<img src="assets/banner.png" alt="SynoraDesk Banner" width="100%" />
+
+<br /><br />
+
+<img src="logo.png" alt="SynoraDesk Icon" width="72" height="72" align="absmiddle" />
+
+# SynoraDesk
 
 ### Ứng dụng Desktop Windows gốc cho **Pterodactyl Panel** *(Hỗ trợ API v1 & v2)*
 
@@ -9,9 +15,9 @@
 <br />
 
 <a href="https://github.com/synoraww/SynoraDesk/releases">
-  <img src="https://img.shields.io/github/v/release/synoraww/SynoraDesk?include_prereleases&style=for-the-badge&color=2563EB&label=Phi%C3%AAn%20b%E1%BA%A3n" alt="Phiên bản mới nhất" />
+  <img src="https://img.shields.io/github/v/release/synoraww/SynoraDesk?include_prereleases&style=for-the-badge&color=E83854&label=Phi%C3%AAn%20b%E1%BA%A3n" alt="Phiên bản mới nhất" />
 </a>
-<img src="https://img.shields.io/badge/N%E1%BB%81n%20t%E1%BA%A3ng-Windows%2010%20%7C%2011%20(x64)-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 10/11" />
+<img src="https://img.shields.io/badge/N%E1%BB%81n%20t%E1%BA%A3ng-Windows%2010%20%7C%2011%20(x64)-9E1B32?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 10/11" />
 <img src="https://img.shields.io/badge/Pterodactyl-API%20v1%20%26%20v2-10B981?style=for-the-badge" alt="Pterodactyl API v1 & v2" />
 <img src="https://img.shields.io/badge/Backend-Go%20%2B%20Wails%20v2-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go + Wails v2" />
 <img src="https://img.shields.io/badge/Frontend-React%2019%20%2B%20Monaco-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 19 + Monaco" />
@@ -26,10 +32,6 @@
 [⌨️ Phím tắt](#%EF%B8%8F-phím-tắt-nhanh) •
 [🚀 Cài đặt](#-cài-đặt--sử-dụng) •
 [🏗️ Kiến trúc](#%EF%B8%8F-kiến-trúc-hệ-thống)
-
-<br />
-
-<img src="assets/4.png" alt="SynoraDesk Preview" width="96%" />
 
 </div>
 
@@ -135,6 +137,12 @@ SynoraDesk được thiết kế theo nguyên tắc **phòng thủ nhiều lớp
 ## 🖼️ Hình ảnh thực tế
 
 <p align="center">
+  <img src="assets/4.png" alt="Giao diện tổng quan SynoraDesk" width="100%" />
+  <br />
+  <strong>Giao diện tổng quan SynoraDesk</strong>
+</p>
+
+<p align="center">
   <img src="assets/3.png" alt="Bảng điều khiển Dashboard" width="100%" />
   <br />
   <strong>Bảng điều khiển tổng quan (Dashboard)</strong>
@@ -226,6 +234,7 @@ Tệp thực thi sau khi build sẽ nằm tại `build/bin/SynoraDesk-v<version>
 | [Hướng dẫn cài đặt](docs/INSTALLATION.md) | Thiết lập, kết nối Panel và cấu hình chi tiết |
 | [Hướng dẫn phát triển](docs/DEVELOPMENT.md) | Quy trình lập trình, kiểm thử và đóng gói |
 | [Hiệu năng & Độ ổn định](docs/PERFORMANCE_AND_STABILITY.md) | Cơ chế streaming tệp, ring buffer console và tối ưu bộ nhớ |
+| [Chính sách bảo mật](SECURITY.md) | Phiên bản hỗ trợ, kênh báo cáo lỗ hổng và khuyến nghị an toàn |
 | [Kiểm toán bảo mật](SECURITY_AUDIT.md) | Kiến trúc mã hóa DPAPI/TPM, mô hình mối đe dọa và các hạng mục bảo mật |
 | [Lịch sử thay đổi](CHANGELOG.md) | Chi tiết tính năng và bản vá qua từng phiên bản |
 | [Đóng góp dự án](CONTRIBUTING.md) | Quy chuẩn gửi PR và báo lỗi |
@@ -242,7 +251,7 @@ Dự án được phát hành theo giấy phép ghi trong tệp [LICENSE](LICENS
 
 <div align="center">
 
-**🦅 SynoraDesk** — *Trải nghiệm quản trị Pterodactyl đỉnh cao trên Windows.*
+<img src="logo.png" alt="SynoraDesk" width="32" height="32" align="absmiddle" /> **SynoraDesk** — *Trải nghiệm quản trị Pterodactyl đỉnh cao trên Windows.*
 
 Phát triển bởi **[Synora](https://github.com/synoraww)**
 
