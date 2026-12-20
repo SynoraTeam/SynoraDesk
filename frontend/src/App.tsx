@@ -9,6 +9,11 @@ import { PanelManager, PanelModal } from './pages/PanelManager';
 import { NodesPage } from './pages/Nodes';
 import { ActivityLogsPage } from './pages/ActivityLogs';
 import { SettingsPage } from './pages/Settings';
+import { ExtensionsPage } from './pages/Extensions';
+import { initBuiltinExtensions } from './extensions/builtin';
+
+// Register all built-in file preview extensions once at startup
+initBuiltinExtensions();
 import { AdminOverview, AdminSectionKey } from './pages/admin/AdminOverview';
 import { AdminUsers } from './pages/admin/AdminUsers';
 import { AdminServers } from './pages/admin/AdminServers';
@@ -24,6 +29,7 @@ import { WelcomeModal } from './components/common/WelcomeModal';
 import { MultiTabAlertBanner } from './components/common/MultiTabAlertBanner';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { SplashScreen } from './components/common/SplashScreen';
+import { AppLockScreen } from './components/security/AppLockScreen';
 import { APP_CONFIG } from './config/version';
 import { usePanelStore } from './stores/panelStore';
 import { useSecurityStore } from './stores/securityStore';
@@ -69,6 +75,14 @@ export function App() {
       }).catch(() => {});
     }
   }, []);
+
+  // Ensure detached windows always sync lock state with backend on mount
+  // (in case app:ready fired before React mounted, since detached mode skips AppShell)
+  useEffect(() => {
+    if (detachedConfig?.isDetached) {
+      useSecurityStore.getState().initSecurity();
+    }
+  }, [detachedConfig?.isDetached]);
 
   const { fetchPanels, fetchActivePanel } = usePanelStore();
   const { theme, accentTheme, loadCustomBackgroundFromBackend, customBackground } = useUIStore();
@@ -283,6 +297,8 @@ export function App() {
         return 'servers';
       case 'apikeys':
         return 'apikeys';
+      case 'extensions':
+        return 'extensions';
       case 'settings':
         return 'settings';
       case 'admin-overview':
@@ -338,6 +354,9 @@ export function App() {
         break;
       case 'apikeys':
         navigateCurrentTab({ title: 'Account Manager', iconType: 'settings', type: 'apikeys', serverIdentifier: undefined, filePath: undefined });
+        break;
+      case 'extensions':
+        navigateCurrentTab({ title: 'Extensions', iconType: 'code', type: 'extensions', serverIdentifier: undefined, filePath: undefined });
         break;
       case 'settings':
         navigateCurrentTab({ title: 'Settings', iconType: 'settings', type: 'settings', serverIdentifier: undefined, filePath: undefined });
@@ -403,6 +422,10 @@ export function App() {
 
     if (tab.type === 'activities') {
       return <ActivityLogsPage />;
+    }
+
+    if (tab.type === 'extensions') {
+      return <ExtensionsPage />;
     }
 
     if (tab.type === 'settings') {
@@ -624,32 +647,35 @@ export function App() {
         )}
 
         <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', position: 'relative', zIndex: 2 }}>
-          <ErrorBoundary>
-            {detachedConfig.type === 'file-editor' && detachedConfig.server && detachedConfig.filePath ? (
-              <FileEditorTab
-                serverIdentifier={detachedConfig.server}
-                filePath={detachedConfig.filePath}
-                tabId="detached-file-editor"
-              />
-            ) : detachedConfig.server ? (
-              <ServerDetail
-                identifier={detachedConfig.server}
-                onBack={handleClose}
-                initialTab={detachedConfig.subtab || 'ide'}
-                isDetachedWindow={true}
-              />
-            ) : detachedConfig.type === 'nodes' ? (
-              <NodesPage onOpenPanelModal={() => setIsPanelModalOpen(true)} />
-            ) : detachedConfig.type === 'apikeys' ? (
-              <PanelManager onOpenModal={() => setIsPanelModalOpen(true)} />
-            ) : detachedConfig.type === 'settings' ? (
-              <SettingsPage />
-            ) : (
-              <div style={{ padding: '24px', color: 'var(--color-text)' }}>
-                Cửa sổ riêng độc lập
-              </div>
-            )}
-          </ErrorBoundary>
+          <AppLockScreen />
+          {!isLocked && (
+            <ErrorBoundary>
+              {detachedConfig.type === 'file-editor' && detachedConfig.server && detachedConfig.filePath ? (
+                <FileEditorTab
+                  serverIdentifier={detachedConfig.server}
+                  filePath={detachedConfig.filePath}
+                  tabId="detached-file-editor"
+                />
+              ) : detachedConfig.server ? (
+                <ServerDetail
+                  identifier={detachedConfig.server}
+                  onBack={handleClose}
+                  initialTab={detachedConfig.subtab || 'ide'}
+                  isDetachedWindow={true}
+                />
+              ) : detachedConfig.type === 'nodes' ? (
+                <NodesPage onOpenPanelModal={() => setIsPanelModalOpen(true)} />
+              ) : detachedConfig.type === 'apikeys' ? (
+                <PanelManager onOpenModal={() => setIsPanelModalOpen(true)} />
+              ) : detachedConfig.type === 'settings' ? (
+                <SettingsPage />
+              ) : (
+                <div style={{ padding: '24px', color: 'var(--color-text)' }}>
+                  Cửa sổ riêng độc lập
+                </div>
+              )}
+            </ErrorBoundary>
+          )}
         </div>
 
         {/* Floating Zoom Indicator Pill */}

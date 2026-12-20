@@ -54,6 +54,37 @@ func IsPasscodeKeyActive() bool {
 	return passcodeKeyActive
 }
 
+// ExportSealedPasscodeKey seals the active in-memory 32-byte passcode key using
+// machine/user-scoped DPAPI/TPM encryption (EncryptSystem) for one-time handoff
+// to a detached child window spawned by an already-unlocked parent process.
+// Returns (nil, nil) if no passcode key is active.
+func ExportSealedPasscodeKey() ([]byte, error) {
+	key, ok := getPasscodeKeyCopy()
+	if !ok {
+		return nil, nil
+	}
+	defer zeroBytes(key)
+	return EncryptSystem(key)
+}
+
+// ImportSealedPasscodeKey unseals a DPAPI/TPM-sealed passcode key produced by
+// ExportSealedPasscodeKey and loads it into memory for the current process.
+func ImportSealedPasscodeKey(sealed []byte) error {
+	if len(sealed) == 0 {
+		return nil
+	}
+	plain, err := Decrypt(sealed)
+	if err != nil {
+		return fmt.Errorf("failed to unseal session passcode key: %w", err)
+	}
+	defer zeroBytes(plain)
+	if len(plain) != 32 {
+		return fmt.Errorf("invalid unsealed passcode key length: %d", len(plain))
+	}
+	SetPasscodeKey(plain)
+	return nil
+}
+
 func getPasscodeKeyCopy() ([]byte, bool) {
 	passcodeMu.RLock()
 	defer passcodeMu.RUnlock()

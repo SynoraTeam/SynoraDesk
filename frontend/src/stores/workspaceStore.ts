@@ -5,6 +5,7 @@ export type WorkspaceTabType =
   | 'dashboard'
   | 'server'
   | 'file-editor'
+  | 'extensions'
   | 'settings'
   | 'nodes'
   | 'activities'

@@ -35,11 +35,42 @@ export const AppShell: React.FC<AppShellProps> = ({
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
   const [autoUpdateRelease, setAutoUpdateRelease] = useState<ReleaseInfo | null>(null);
   const [isAutoUpdatePrompt, setIsAutoUpdatePrompt] = useState(false);
+  const [showStatusBar, setShowStatusBar] = useState(false);
+  const altSoloRef = React.useRef(false);
   const hasCheckedAutoUpdateRef = React.useRef(false);
   const hasBg = customBackground.enabled && Boolean(customBackground.dataUrl);
 
   useEffect(() => {
     initSecurity();
+  }, []);
+
+  // Toggle bottom StatusBar when pressing standalone Alt (ignore Alt+Tab / Alt+key combos)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Alt' && !e.repeat && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
+        altSoloRef.current = true;
+      } else {
+        altSoloRef.current = false;
+      }
+    };
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'Alt' && altSoloRef.current) {
+        altSoloRef.current = false;
+        e.preventDefault();
+        setShowStatusBar((prev) => !prev);
+      }
+    };
+    const handleBlur = () => {
+      altSoloRef.current = false;
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleBlur);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleBlur);
+    };
   }, []);
 
   // Silent startup auto-update check (always prompts user before installing; respects skipped version)
@@ -242,7 +273,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               {children}
             </main>
 
-            <StatusBar />
+            {showStatusBar && <StatusBar />}
           </div>
         </div>
       </div>

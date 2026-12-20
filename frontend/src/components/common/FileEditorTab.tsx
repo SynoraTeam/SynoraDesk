@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Code2, Columns2, Eye } from 'lucide-react';
 import { PteroMonacoEditor } from './PteroMonacoEditor';
 import { LargeFilePreview } from './LargeFilePreview';
 import { LoadingSkeleton } from './LoadingSkeleton';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useUIStore } from '../../stores/uiStore';
+import { useExtensionStore } from '../../extensions/registry';
 import { useI18n } from '../../i18n';
 import { classifyFileSize } from '../../utils/fileThresholds';
 
@@ -26,6 +28,14 @@ export const FileEditorTab: React.FC<FileEditorTabProps> = ({
   const { closeTab, updateTab } = useWorkspaceStore();
   const { addNotification } = useUIStore();
   const { t } = useI18n();
+  const enabledMap = useExtensionStore((s) => s.enabledMap);
+  const getViewerForFile = useExtensionStore((s) => s.getViewerForFile);
+  const fileName = filePath.split('/').pop() || filePath;
+  const extViewer = useMemo(
+    () => getViewerForFile(fileName),
+    [fileName, enabledMap, getViewerForFile]
+  );
+  const [viewMode, setViewMode] = useState<'code' | 'split' | 'preview'>('split');
 
   useEffect(() => {
     let mounted = true;
@@ -42,20 +52,28 @@ export const FileEditorTab: React.FC<FileEditorTabProps> = ({
 
       try {
         let resolvedSize = 0;
+        const activeViewer = useExtensionStore.getState().getViewerForFile(fileName);
         if (app.PreflightServerFile) {
           const preflight = await app.PreflightServerFile(serverIdentifier, filePath);
           if (!mounted) return;
           if (preflight) {
             resolvedSize = preflight.size || 0;
             setFileSize(resolvedSize);
-            const policy = classifyFileSize(resolvedSize);
-            if (!policy.canEdit || preflight.mode === 'preview' || preflight.mode === 'external_only') {
-              setPreviewMode(preflight.mode === 'external_only' ? 'external_only' : 'preview');
-              updateTab(tabId, { isDirty: false });
-              setLoading(false);
-              return;
+            if (activeViewer?.mode !== 'replace') {
+              const policy = classifyFileSize(resolvedSize);
+              if (!policy.canEdit || preflight.mode === 'preview' || preflight.mode === 'external_only') {
+                setPreviewMode(preflight.mode === 'external_only' ? 'external_only' : 'preview');
+                updateTab(tabId, { isDirty: false });
+                setLoading(false);
+                return;
+              }
             }
           }
+        }
+
+        if (activeViewer?.mode === 'replace') {
+          if (mounted) setLoading(false);
+          return;
         }
 
         const text = await app.GetFileContents(serverIdentifier, filePath);
@@ -124,7 +142,21 @@ export const FileEditorTab: React.FC<FileEditorTabProps> = ({
     );
   }
 
-  const fileName = filePath.split('/').pop() || filePath;
+  if (extViewer?.mode === 'replace') {
+    const ViewerComponent = extViewer.component;
+    return (
+      <ViewerComponent
+        serverId={serverIdentifier}
+        filePath={filePath}
+        fileName={fileName}
+        fileSize={fileSize}
+        onDownload={() => {
+          const app = (window as any).go?.main?.App;
+          app?.DownloadServerFileWithDialog?.(serverIdentifier, filePath);
+        }}
+      />
+    );
+  }
 
   if (previewMode !== null) {
     return (
@@ -146,6 +178,114 @@ export const FileEditorTab: React.FC<FileEditorTabProps> = ({
     return (
       <div style={{ padding: '24px', backgroundColor: '#1E1E1E', height: '100%' }}>
         <LoadingSkeleton lines={8} height={28} />
+      </div>
+    );
+  }
+
+  if (extViewer?.mode === 'dual') {
+    const DualViewer = extViewer.component;
+    return (
+      <div style={{ flex: 1, height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <div
+          style={{
+            height: '28px',
+            padding: '0 10px',
+            backgroundColor: 'var(--color-surface)',
+            borderBottom: '1px solid var(--color-border)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexShrink: 0,
+          }}
+        >
+          <span className="font-mono" style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+            {extViewer.label} • {fileName}
+          </span>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              border: '1px solid var(--color-border)',
+              borderRadius: '4px',
+              overflow: 'hidden',
+              height: '20px',
+              backgroundColor: 'var(--color-bg)',
+            }}
+          >
+            {(
+              [
+                { id: 'code', icon: Code2, title: 'Chỉ xem Code' },
+                { id: 'split', icon: Columns2, title: 'Chia đôi Code & Xem trước' },
+                { id: 'preview', icon: Eye, title: 'Chỉ xem trước' },
+              ] as const
+            ).map((m) => {
+              const Icon = m.icon;
+              const selected = viewMode === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setViewMode(m.id)}
+                  title={m.title}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    width: '24px',
+                    height: '100%',
+                    background: selected ? 'var(--color-primary)' : 'none',
+                    border: 'none',
+                    color: selected ? '#FFFFFF' : 'var(--color-text-secondary)',
+                    cursor: 'pointer',
+                    padding: 0,
+                  }}
+                >
+                  <Icon size={11} />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div style={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden' }}>
+          {viewMode !== 'preview' && (
+            <div style={{ flex: 1, minWidth: 0, height: '100%', position: 'relative' }}>
+              <PteroMonacoEditor
+                fileName={filePath}
+                filePath={filePath}
+                fileSize={fileSize}
+                initialValue={content}
+                isSaving={saving}
+                isModal={false}
+                onSave={handleSave}
+                onDirtyChange={(dirty) => updateTab(tabId, { isDirty: dirty })}
+                onClose={() => closeTab(tabId)}
+              />
+            </div>
+          )}
+          {viewMode !== 'code' && (
+            <div
+              style={{
+                flex: 1,
+                minWidth: 0,
+                height: '100%',
+                borderLeft: viewMode === 'split' ? '1px solid var(--color-border)' : 'none',
+                overflow: 'hidden',
+              }}
+            >
+              <DualViewer
+                serverId={serverIdentifier}
+                filePath={filePath}
+                fileName={fileName}
+                fileSize={fileSize}
+                content={content}
+                onDownload={() => {
+                  const app = (window as any).go?.main?.App;
+                  app?.DownloadServerFileWithDialog?.(serverIdentifier, filePath);
+                }}
+              />
+            </div>
+          )}
+        </div>
       </div>
     );
   }

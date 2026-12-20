@@ -10,6 +10,8 @@ import {
   Check,
   ExternalLink,
   AlertTriangle,
+  Minus,
+  Plus,
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { loadMonacoLazy, trackEditorMount } from '../../utils/monacoSetup';
@@ -136,6 +138,24 @@ export const PteroMonacoEditor: React.FC<PteroMonacoEditorProps> = ({
   const [language, setLanguage] = useState(() => detectLanguage(fileName));
   const [wordWrap, setWordWrap] = useState<'on' | 'off'>(() => (sizePolicy.disableWordWrap ? 'off' : 'on'));
   const [minimap, setMinimap] = useState(() => !sizePolicy.disableMinimap);
+  const [editorFontSize, setEditorFontSize] = useState<number>(() => {
+    try {
+      const saved = parseInt(localStorage.getItem('synoradesk_monaco_font_size') || '13', 10);
+      return Number.isFinite(saved) ? Math.max(10, Math.min(24, saved)) : 13;
+    } catch {
+      return 13;
+    }
+  });
+
+  const adjustEditorFontSize = (delta: number) => {
+    setEditorFontSize((prev) => {
+      const next = delta === 0 ? 13 : Math.max(10, Math.min(24, prev + delta));
+      try {
+        localStorage.setItem('synoradesk_monaco_font_size', String(next));
+      } catch {}
+      return next;
+    });
+  };
   const [isSaved, setIsSaved] = useState(true);
   const [lineCount, setLineCount] = useState(1);
   const [charCount, setCharCount] = useState(initialValue.length);
@@ -476,6 +496,77 @@ export const PteroMonacoEditor: React.FC<PteroMonacoEditorProps> = ({
               Map
             </button>
 
+            {/* Font Size Control */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                border: '1px solid #444444',
+                borderRadius: '4px',
+                overflow: 'hidden',
+                height: '26px',
+                backgroundColor: '#2D2D2D',
+              }}
+              title="Cỡ chữ trình soạn thảo (Click số để đặt lại 13px)"
+            >
+              <button
+                type="button"
+                onClick={() => adjustEditorFontSize(-1)}
+                disabled={editorFontSize <= 10}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: '22px',
+                  height: '100%',
+                  background: 'none',
+                  border: 'none',
+                  color: editorFontSize <= 10 ? '#555555' : '#CCCCCC',
+                  cursor: editorFontSize <= 10 ? 'default' : 'pointer',
+                  padding: 0,
+                }}
+              >
+                <Minus size={11} />
+              </button>
+              <button
+                type="button"
+                onClick={() => adjustEditorFontSize(0)}
+                className="font-mono tabular-nums"
+                style={{
+                  fontSize: '11px',
+                  padding: '0 6px',
+                  height: '100%',
+                  background: 'none',
+                  border: 'none',
+                  borderLeft: '1px solid #444444',
+                  borderRight: '1px solid #444444',
+                  color: '#CCCCCC',
+                  cursor: 'pointer',
+                }}
+              >
+                {editorFontSize}px
+              </button>
+              <button
+                type="button"
+                onClick={() => adjustEditorFontSize(1)}
+                disabled={editorFontSize >= 24}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: '22px',
+                  height: '100%',
+                  background: 'none',
+                  border: 'none',
+                  color: editorFontSize >= 24 ? '#555555' : '#CCCCCC',
+                  cursor: editorFontSize >= 24 ? 'default' : 'pointer',
+                  padding: 0,
+                }}
+              >
+                <Plus size={11} />
+              </button>
+            </div>
+
             {/* Open in New Tab Button */}
             {onOpenNewTab && isModal && (
               <button
@@ -561,7 +652,7 @@ export const PteroMonacoEditor: React.FC<PteroMonacoEditorProps> = ({
                 onChange={handleChange}
                 onMount={handleEditorDidMount}
                 options={{
-                  fontSize: 13,
+                  fontSize: editorFontSize,
                   fontFamily: "'JetBrains Mono', 'Cascadia Code', Consolas, monospace",
                   fontLigatures: !sizePolicy.disableMinimap,
                   tabSize: 2,

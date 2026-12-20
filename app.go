@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -50,7 +52,7 @@ type App struct {
 	wsMu                sync.Mutex
 	appDataDir          string
 	detachedConfig      DetachedWindowConfig
-	lockoutManager      *security.LockoutManager
+	lockoutManager      *
 
 	// In-memory Session Lock Guard
 	sessionMu         sync.RWMutex
@@ -66,6 +68,7 @@ type App struct {
 	startupDone       chan struct{}
 	activeTransfers   sync.Map
 	resourceManager   *resource.Manager
+	mediaProxyToken   string
 }
 
 func (a *App) ensureResourceManager() *resource.Manager {
@@ -85,6 +88,7 @@ func (a *App) waitForStartup() {
 func NewApp() *App {
 	return &App{
 		resourceManager: resource.NewManager(4),
+		mediaProxyToken: generateMediaProxyToken(),
 	}
 }
 
@@ -172,9 +176,16 @@ func (a *App) startup(ctx context.Context) {
 
 	// Pre-warm TPM 2.0 KEK once during startup if available
 	_ = security.IsTPMHardwareBacked()
+	// If this is a detached window spawned by an already-unlocked main window,
+	// consume the one-time DPAPI/TPM-sealed session handoff so it starts unlocked.
+	if a.detachedConfig.IsDetached && a.lockConfigEnabled && a.sessionLocked {
+		if a.consumeDetachedSessionHandoff() {
+			logger.Logger.Info().Msg("Detached window unlocked via one-time parent session handoff")
+		}
+	}
 	// Initialize panel manager (skip credential decryption while locked; UnlockSession re-initializes)
 	a.panelManager = panel.NewManager(a.db, a.credentials)
-	if !a.lockConfigEnabled {
+	if !a.lockConfigEnabled || !a.sessionLocked {
 		if err := a.panelManager.Initialize(); err != nil {
 			logger.Logger.Error().Err(err).Msg("Failed to initialize panel manager")
 		}
@@ -323,12 +334,107 @@ func (a *App) OpenDetachedWindow(config DetachedWindowConfig) error {
 
 	cmd := exec.Command(exe, args...)
 	setIndependentProcessFlags(cmd)
+	if a.lockConfigEnabled {
+		if token, cleanupPath, err := a.createDetachedSessionHandoff(); err == nil && token != "" {
+			cmd.Env = append(os.Environ(), "SYNORADESK_DETACHED_HANDOFF="+token)
+			// Ensure orphan handoff file is cleaned up if child fails to start or consume it
+			go func(p string) {
+				time.Sleep(35 * time.Second)
+				_ = os.Remove(p)
+			}(cleanupPath)
+		} else if err != nil {
+			logger.Logger.Warn().Err(err).Msg("OpenDetachedWindow: failed to create session handoff; detached window will prompt for unlock")
+		}
+	}
 	if err := cmd.Start(); err != nil {
 		return err
 	}
 	a.detachedCount++
 	go func() { _ = cmd.Wait(); a.detachedMu.Lock(); a.detachedCount--; a.detachedMu.Unlock() }()
 	return nil
+}
+
+type detachedSessionHandoff struct {
+	Exp int64  `json:"exp"`
+	Key string `json:"key,omitempty"`
+}
+
+func (a *App) createDetachedSessionHandoff() (string, string, error) {
+	nonce := make([]byte, 16)
+	if _, err := rand.Read(nonce); err != nil {
+		return "", "", err
+	}
+	token := hex.EncodeToString(nonce)
+	sealedKey, err := security.ExportSealedPasscodeKey()
+	if err != nil {
+		return "", "", err
+	}
+	payload := detachedSessionHandoff{
+		Exp: time.Now().Add(30 * time.Second).Unix(),
+	}
+	if len(sealedKey) > 0 {
+		payload.Key = base64.StdEncoding.EncodeToString(sealedKey)
+	}
+	rawJSON, err := json.Marshal(payload)
+	if err != nil {
+		return "", "", err
+	}
+	encrypted, err := security.EncryptSystem(rawJSON)
+	if err != nil {
+		return "", "", err
+	}
+	handoffPath := filepath.Join(a.appDataDir, "data", "handoff_"+token+".dat")
+	if err := os.MkdirAll(filepath.Dir(handoffPath), 0700); err != nil {
+		return "", "", err
+	}
+	if err := os.WriteFile(handoffPath, encrypted, 0600); err != nil {
+		return "", "", err
+	}
+	return token, handoffPath, nil
+}
+
+func (a *App) consumeDetachedSessionHandoff() bool {
+	token := strings.TrimSpace(os.Getenv("SYNORADESK_DETACHED_HANDOFF"))
+	_ = os.Unsetenv("SYNORADESK_DETACHED_HANDOFF")
+	if len(token) != 32 {
+		return false
+	}
+	if _, err := hex.DecodeString(token); err != nil {
+		return false
+	}
+	handoffPath := filepath.Join(a.appDataDir, "data", "handoff_"+token+".dat")
+	raw, err := os.ReadFile(handoffPath)
+	_ = os.Remove(handoffPath) // One-time use: always delete immediately
+	if err != nil || len(raw) == 0 {
+		return false
+	}
+	plain, err := security.Decrypt(raw)
+	if err != nil {
+		logger.Logger.Warn().Err(err).Msg("Detached session handoff decryption failed")
+		return false
+	}
+	var payload detachedSessionHandoff
+	if err := json.Unmarshal(plain, &payload); err != nil {
+		return false
+	}
+	if time.Now().Unix() > payload.Exp {
+		logger.Logger.Warn().Msg("Detached session handoff token expired")
+		return false
+	}
+	if payload.Key != "" {
+		sealedKey, err := base64.StdEncoding.DecodeString(payload.Key)
+		if err != nil {
+			return false
+		}
+		if err := security.ImportSealedPasscodeKey(sealedKey); err != nil {
+			logger.Logger.Warn().Err(err).Msg("Failed to import detached session passcode key")
+			return false
+		}
+	}
+	a.sessionMu.Lock()
+	a.sessionLocked = false
+	a.sessionMu.Unlock()
+	return true
 }
 
 // GetDetachedModeInfo returns the detached configuration of the current process

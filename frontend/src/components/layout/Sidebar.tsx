@@ -27,6 +27,7 @@ import {
   Sliders,
   Copy,
   Check,
+  Puzzle,
 } from 'lucide-react';
 import logo from '../../assets/images/logo-universal.png';
 import { useUIStore } from '../../stores/uiStore';
@@ -42,6 +43,7 @@ export type NavItemKey =
   | 'dashboard'
   | 'servers'
   | 'apikeys'
+  | 'extensions'
   | 'settings'
   | 'admin-overview'
   | 'admin-users'
@@ -165,6 +167,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab }) => 
     { key: 'dashboard', labelKey: 'common.dashboard', icon: LayoutDashboard },
     { key: 'servers', labelKey: 'common.servers', icon: Server },
     { key: 'apikeys', labelKey: 'nav.accountManager', icon: User },
+    { key: 'extensions', labelKey: 'nav.extensions', fallbackLabel: 'Extensions', icon: Puzzle },
     { key: 'settings', labelKey: 'common.settings', icon: Settings },
   ];
 

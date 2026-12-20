@@ -33,8 +33,8 @@ func main() {
 	windowTitle := "SynoraDesk"
 	width := 1400
 	height := 900
-	minWidth := 0
-	minHeight := 0
+	minWidth := 960
+	minHeight := 640
 
 	if *detachedFlag {
 		app.detachedConfig = DetachedWindowConfig{
@@ -54,6 +54,8 @@ func main() {
 		}
 		width = 1260
 		height = 800
+		minWidth = 720
+		minHeight = 500
 	} else {
 		// Load persisted window dimensions if available from fixed directory
 		fixedDataDir := GetFixedAppDataDir()
@@ -101,7 +103,8 @@ func main() {
 		SingleInstanceLock: singleInstanceLock,
 		Frameless:          true,
 		AssetServer: &assetserver.Options{
-			Assets: assets,
+			Assets:  assets,
+			Handler: app.mediaProxyHandler(),
 		},
 		BackgroundColour: &options.RGBA{R: 11, G: 15, B: 25, A: 255},
 		OnStartup:        app.startup,

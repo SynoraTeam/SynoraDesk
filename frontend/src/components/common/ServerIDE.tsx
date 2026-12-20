@@ -39,11 +39,19 @@ import {
   Upload,
   Link,
   Check,
+  AlertCircle,
+  AlertTriangle,
+  Minus,
+  Plus,
+  Eye,
+  Code2,
 } from 'lucide-react';
+import { useExtensionStore } from '../../extensions/registry';
 import { detectLanguage } from './PteroMonacoEditor';
 import { VirtualizedConsole } from './ConsoleViewer';
 import { ConsoleRingBuffer } from '../../utils/consoleBuffer';
 import { ConfirmDialog } from './ConfirmDialog';
+import { FileTypeIcon, IdeIconPack, IDE_ICON_PACK_LABELS } from './FileTypeIcon';
 import { useUIStore } from '../../stores/uiStore';
 import { Server } from '../../stores/serverStore';
 import { useI18n } from '../../i18n';
@@ -87,6 +95,17 @@ interface IDETab {
   previewMode?: 'preview' | 'external_only' | null;
 }
 
+interface IDEProblem {
+  id: string;
+  filePath: string;
+  fileName: string;
+  message: string;
+  severity: number;
+  startLineNumber: number;
+  startColumn: number;
+  source?: string;
+}
+
 interface SavedIDEState {
   tabs: Array<{ path: string; name: string; language: string }>;
   activeTabPath: string | null;
@@ -126,7 +145,7 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
   })();
 
   // Layout & Splitter State
-  const [sidebarWidth, setSidebarWidth] = useState<number>(savedState?.sidebarWidth || 250);
+  const [sidebarWidth, setSidebarWidth] = useState<number>(savedState?.sidebarWidth || 195);
   const [terminalSize, setTerminalSize] = useState<number>(savedState?.terminalSize || 180);
   const [terminalOrientation, setTerminalOrientation] = useState<'bottom' | 'right'>(
     savedState?.terminalOrientation || 'bottom'
@@ -135,6 +154,26 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
     savedState?.terminalOpen !== undefined ? savedState.terminalOpen : false
   );
   const [isLayoutLocked, setIsLayoutLocked] = useState<boolean>(savedState?.isLayoutLocked || false);
+  const [bottomPanelTab, setBottomPanelTab] = useState<'terminal' | 'problems'>('terminal');
+  const [problems, setProblems] = useState<IDEProblem[]>([]);
+  const [editorFontSize, setEditorFontSize] = useState<number>(() => {
+    try {
+      const saved = parseInt(localStorage.getItem('synoradesk_monaco_font_size') || '13', 10);
+      return Number.isFinite(saved) ? Math.max(10, Math.min(24, saved)) : 13;
+    } catch {
+      return 13;
+    }
+  });
+
+  const adjustEditorFontSize = useCallback((delta: number) => {
+    setEditorFontSize((prev) => {
+      const next = delta === 0 ? 13 : Math.max(10, Math.min(24, prev + delta));
+      try {
+        localStorage.setItem('synoradesk_monaco_font_size', String(next));
+      } catch {}
+      return next;
+    });
+  }, []);
 
   // File tree state
   const [fileTree, setFileTree] = useState<FileNode[]>([]);
@@ -143,6 +182,17 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
   const [loadingRoot, setLoadingRoot] = useState(true);
   const [searchFilter, setSearchFilter] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [iconPack, setIconPack] = useState<IdeIconPack>(() => {
+    const saved = localStorage.getItem('synoradesk_ide_icon_pack') as IdeIconPack | null;
+    return saved === 'minimal' || saved === 'classic' ? saved : 'material';
+  });
+
+  const cycleIconPack = () => {
+    const order: IdeIconPack[] = ['material', 'minimal', 'classic'];
+    const next = order[(order.indexOf(iconPack) + 1) % order.length];
+    setIconPack(next);
+    localStorage.setItem('synoradesk_ide_icon_pack', next);
+  };
 
   // Context Menu State
   const [contextMenu, setContextMenu] = useState<{
@@ -254,6 +304,16 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
 
   // Active tab getter
   const activeTab = tabs.find((t) => t.path === activeTabPath);
+  const enabledExtensionsMap = useExtensionStore((s) => s.enabledMap);
+  const getViewerForFile = useExtensionStore((s) => s.getViewerForFile);
+  const activeExtViewer = React.useMemo(
+    () => (activeTab ? getViewerForFile(activeTab.name) : null),
+    [activeTab?.name, enabledExtensionsMap, getViewerForFile]
+  );
+  const [tabViewModes, setTabViewModes] = useState<Record<string, 'code' | 'split' | 'preview'>>({});
+  const activeViewMode: 'code' | 'split' | 'preview' = activeTab
+    ? tabViewModes[activeTab.path] || 'split'
+    : 'code';
   const [monacoReady, setMonacoReady] = useState(false);
   const ideMonacoRef = useRef<any>(null);
   const ideEditorRef = useRef<any>(null);
@@ -279,6 +339,79 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
       }
     };
   }, []);
+
+  // Subscribe to Monaco diagnostics (Problems panel)
+  useEffect(() => {
+    if (!monacoReady || !ideMonacoRef.current) return;
+    const monaco = ideMonacoRef.current;
+
+    const collectMarkers = () => {
+      try {
+        const markers = monaco.editor?.getModelMarkers?.({}) || [];
+        const next: IDEProblem[] = markers
+          .filter((m: any) => (m.severity ?? 0) >= 4) // Warning (4) & Error (8)
+          .map((m: any, idx: number) => {
+            const rawPath = String(m.resource?.path || '').replace(/^\/+/, '');
+            const fileName = rawPath.split('/').pop() || rawPath || 'untitled';
+            return {
+              id: `${rawPath}:${m.startLineNumber}:${m.startColumn}:${idx}`,
+              filePath: rawPath,
+              fileName,
+              message: m.message || '',
+              severity: m.severity ?? 8,
+              startLineNumber: m.startLineNumber || 1,
+              startColumn: m.startColumn || 1,
+              source: m.source || undefined,
+            };
+          })
+          .sort(
+            (a: IDEProblem, b: IDEProblem) =>
+              b.severity - a.severity ||
+              a.filePath.localeCompare(b.filePath) ||
+              a.startLineNumber - b.startLineNumber
+          );
+        setProblems(next);
+      } catch {
+        // Ignore if Monaco is disposing
+      }
+    };
+
+    collectMarkers();
+    const disposable = monaco.editor?.onDidChangeMarkers?.(() => {
+      collectMarkers();
+    });
+    return () => {
+      disposable?.dispose?.();
+    };
+  }, [monacoReady]);
+
+  const handleJumpToProblem = useCallback(
+    (problem: IDEProblem) => {
+      const normalized = problem.filePath.replace(/^\/+/, '');
+      const targetTab = tabs.find(
+        (tab) => tab.path === problem.filePath || tab.path.replace(/^\/+/, '') === normalized
+      );
+      if (targetTab && targetTab.path !== activeTabPath) {
+        setActiveTabPath(targetTab.path);
+      }
+      setTimeout(() => {
+        try {
+          ideEditorRef.current?.revealPositionInCenter?.({
+            lineNumber: problem.startLineNumber,
+            column: problem.startColumn,
+          });
+          ideEditorRef.current?.setPosition?.({
+            lineNumber: problem.startLineNumber,
+            column: problem.startColumn,
+          });
+          ideEditorRef.current?.focus?.();
+        } catch {
+          // Ignore if editor is not mounted
+        }
+      }, 60);
+    },
+    [tabs, activeTabPath]
+  );
 
   const tabPathsKey = tabs.map((t) => t.path).join('|');
 
@@ -387,6 +520,19 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
         const loaded: IDETab[] = [];
         for (const item of savedState.tabs) {
           try {
+            const viewer = useExtensionStore.getState().getViewerForFile(item.name);
+            if (viewer?.mode === 'replace') {
+              loaded.push({
+                path: item.path,
+                name: item.name,
+                content: '',
+                initialContent: '',
+                isDirty: false,
+                isSaving: false,
+                language: item.language || detectLanguage(item.name),
+              });
+              continue;
+            }
             // @ts-ignore
             const content = await window.go.main.App.GetFileContents(serverIdentifier, item.path);
             loaded.push({
@@ -462,15 +608,18 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
 
     try {
       const app = (window as any).go?.main?.App;
+      const extViewer = useExtensionStore.getState().getViewerForFile(fileName);
       let fileSize = 0;
       let previewMode: 'preview' | 'external_only' | null = null;
       if (app?.PreflightServerFile) {
         const preflight = await app.PreflightServerFile(serverIdentifier, filePath);
         if (preflight) {
           fileSize = preflight.size || 0;
-          const policy = classifyFileSize(fileSize);
-          if (!policy.canEdit || preflight.mode === 'preview' || preflight.mode === 'external_only') {
-            previewMode = preflight.mode === 'external_only' ? 'external_only' : 'preview';
+          if (extViewer?.mode !== 'replace') {
+            const policy = classifyFileSize(fileSize);
+            if (!policy.canEdit || preflight.mode === 'preview' || preflight.mode === 'external_only') {
+              previewMode = preflight.mode === 'external_only' ? 'external_only' : 'preview';
+            }
           }
         }
       }
@@ -490,7 +639,8 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
       setTabs((prev) => [...prev, newTab]);
       setActiveTabPath(filePath);
 
-      if (previewMode !== null) {
+      // Binary/media replace extensions stream directly via Go Media Proxy without GetFileContents
+      if (extViewer?.mode === 'replace' || previewMode !== null) {
         return;
       }
 
@@ -723,15 +873,19 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
 
   const getZoomFactor = (): number => {
     try {
-      const docZoom = (document.documentElement.style as any).zoom;
+      const docZoom = String((document.documentElement.style as any).zoom || '').trim();
       if (docZoom) {
         const parsed = parseFloat(docZoom);
-        if (!isNaN(parsed) && parsed > 0) return parsed;
+        if (!isNaN(parsed) && parsed > 0) {
+          return docZoom.endsWith('%') || parsed > 10 ? parsed / 100 : parsed;
+        }
       }
       const saved = localStorage.getItem('pterodesk_zoom_level');
       if (saved) {
         const parsed = parseFloat(saved);
-        if (!isNaN(parsed) && parsed > 0) return parsed;
+        if (!isNaN(parsed) && parsed > 0) {
+          return parsed > 10 ? parsed / 100 : parsed;
+        }
       }
     } catch {
       // Fallback to 1
@@ -993,57 +1147,119 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  // Dragging Resizer Logic
-  const handleSidebarMouseDown = (e: React.MouseEvent) => {
+  // Dragging Resizer Logic (Native Pointer Capture for WebView2 / Monaco compatibility)
+  const ideRightPaneRef = useRef<HTMLDivElement>(null);
+
+  const handleSidebarPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (isLayoutLocked) return;
     e.preventDefault();
+    e.stopPropagation();
+    const target = e.currentTarget;
+    target.setPointerCapture(e.pointerId);
     isDraggingSidebar.current = true;
+    const zoom = getZoomFactor();
+    const startX = e.clientX;
+    const startWidth = sidebarWidth;
+    document.body.style.userSelect = 'none';
+    document.body.style.cursor = 'col-resize';
 
-    const onMouseMove = (moveEvt: MouseEvent) => {
+    const onPointerMove = (moveEvt: PointerEvent) => {
       if (!isDraggingSidebar.current) return;
-      const newWidth = Math.max(180, Math.min(500, moveEvt.clientX));
+      const delta = (moveEvt.clientX - startX) / zoom;
+      const newWidth = Math.max(140, Math.min(480, Math.round(startWidth + delta)));
       setSidebarWidth(newWidth);
     };
 
-    const onMouseUp = () => {
+    const onPointerUp = (upEvt: PointerEvent) => {
       isDraggingSidebar.current = false;
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseUp);
+      document.body.style.userSelect = '';
+      document.body.style.cursor = '';
+      try {
+        target.releasePointerCapture(upEvt.pointerId);
+      } catch {
+        // Ignore if already released
+      }
+      target.removeEventListener('pointermove', onPointerMove);
+      target.removeEventListener('pointerup', onPointerUp);
+      target.removeEventListener('pointercancel', onPointerUp);
     };
 
-    window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', onMouseUp);
+    target.addEventListener('pointermove', onPointerMove);
+    target.addEventListener('pointerup', onPointerUp);
+    target.addEventListener('pointercancel', onPointerUp);
   };
 
-  const handleTerminalMouseDown = (e: React.MouseEvent) => {
+  const handleTerminalPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (isLayoutLocked) return;
+    if ((e.target as HTMLElement).closest('button')) return;
     e.preventDefault();
+    e.stopPropagation();
+    const target = e.currentTarget;
+    target.setPointerCapture(e.pointerId);
     isDraggingTerminal.current = true;
+    const zoom = getZoomFactor();
     const startY = e.clientY;
     const startX = e.clientX;
     const startSize = terminalSize;
+    const orientation = terminalOrientation;
+    const cursorType = orientation === 'bottom' ? 'row-resize' : 'col-resize';
 
-    const onMouseMove = (moveEvt: MouseEvent) => {
+    const paneEl = ideRightPaneRef.current;
+    const maxBottomHeight = paneEl ? Math.max(180, paneEl.clientHeight - 80) : 700;
+    const maxRightWidth = paneEl ? Math.max(240, paneEl.clientWidth - 180) : 800;
+
+    document.body.style.userSelect = 'none';
+    document.body.style.cursor = cursorType;
+
+    let rafId = 0;
+    const onPointerMove = (moveEvt: PointerEvent) => {
       if (!isDraggingTerminal.current) return;
-      if (terminalOrientation === 'bottom') {
-        const delta = startY - moveEvt.clientY;
-        const newSize = Math.max(120, Math.min(650, startSize + delta));
+      if (orientation === 'bottom') {
+        const delta = (startY - moveEvt.clientY) / zoom;
+        const newSize = Math.max(80, Math.min(maxBottomHeight, Math.round(startSize + delta)));
         setTerminalSize(newSize);
       } else {
-        const delta = startX - moveEvt.clientX;
-        const newSize = Math.max(220, Math.min(800, startSize + delta));
+        const delta = (startX - moveEvt.clientX) / zoom;
+        const newSize = Math.max(180, Math.min(maxRightWidth, Math.round(startSize + delta)));
         setTerminalSize(newSize);
+      }
+      if (!rafId) {
+        rafId = requestAnimationFrame(() => {
+          rafId = 0;
+          try {
+            ideEditorRef.current?.layout();
+          } catch {
+            // Ignore if editor not mounted
+          }
+        });
       }
     };
 
-    const onMouseUp = () => {
+    const onPointerUp = (upEvt: PointerEvent) => {
       isDraggingTerminal.current = false;
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseUp);
+      if (rafId) cancelAnimationFrame(rafId);
+      document.body.style.userSelect = '';
+      document.body.style.cursor = '';
+      try {
+        target.releasePointerCapture(upEvt.pointerId);
+      } catch {
+        // Ignore if already released
+      }
+      target.removeEventListener('pointermove', onPointerMove);
+      target.removeEventListener('pointerup', onPointerUp);
+      target.removeEventListener('pointercancel', onPointerUp);
+      requestAnimationFrame(() => {
+        try {
+          ideEditorRef.current?.layout();
+        } catch {
+          // Ignore
+        }
+      });
     };
 
-    window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', onMouseUp);
+    target.addEventListener('pointermove', onPointerMove);
+    target.addEventListener('pointerup', onPointerUp);
+    target.addEventListener('pointercancel', onPointerUp);
   };
 
   // Render tree item
@@ -1068,14 +1284,14 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '6px',
-            padding: '4px 8px',
-            paddingLeft: `${depth * 14 + 10}px`,
+            gap: '4px',
+            padding: '2.5px 6px',
+            paddingLeft: `${depth * 11 + 6}px`,
             borderRadius: '4px',
             cursor: 'pointer',
             backgroundColor: isSelected ? 'var(--color-primary-muted)' : 'transparent',
             color: isSelected ? 'var(--color-primary-light)' : 'var(--color-text)',
-            fontSize: '12px',
+            fontSize: '11.5px',
             userSelect: 'none',
           }}
           onMouseEnter={(e) => {
@@ -1087,13 +1303,13 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
         >
           {node.isDir ? (
             <>
-              {node.isExpanded ? <ChevronDown size={13} color="var(--color-text-muted)" /> : <ChevronRight size={13} color="var(--color-text-muted)" />}
-              {node.isExpanded ? <FolderOpen size={14} color="#FBBF24" /> : <Folder size={14} color="#F59E0B" />}
+              {node.isExpanded ? <ChevronDown size={11} color="var(--color-text-muted)" /> : <ChevronRight size={11} color="var(--color-text-muted)" />}
+              <FileTypeIcon name={node.name} isDir isExpanded={node.isExpanded} size={13} pack={iconPack} />
             </>
           ) : (
             <>
-              <span style={{ width: '13px' }} />
-              <FileCode2 size={14} color="var(--color-primary-light)" />
+              <span style={{ width: '11px', flexShrink: 0 }} />
+              <FileTypeIcon name={node.name} size={13} pack={iconPack} />
             </>
           )}
 
@@ -1118,55 +1334,151 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
     );
   };
 
-  // Helper to render terminal body with ANSI styling & lines
+  // Helper to render terminal & problems panel
   const renderTerminalContent = () => {
     const isHorizontal = terminalOrientation === 'bottom';
+    const errorCount = problems.filter((p) => p.severity >= 8).length;
+    const warningCount = problems.filter((p) => p.severity >= 4 && p.severity < 8).length;
 
     return (
       <>
-        {/* Terminal Header */}
+        {/* Bottom Panel Header (VS Code style: Problems | Terminal) */}
         <div
+          onPointerDown={(e) => {
+            if (!terminalOpen || isLayoutLocked) return;
+            handleTerminalPointerDown(e);
+          }}
           style={{
-            height: '30px',
-            padding: '0 10px',
+            height: '28px',
+            padding: '0 8px',
             backgroundColor: 'var(--color-surface)',
             borderBottom: terminalOpen ? '1px solid var(--color-border)' : 'none',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             userSelect: 'none',
+            touchAction: 'none',
+            cursor: terminalOpen && !isLayoutLocked ? (isHorizontal ? 'row-resize' : 'col-resize') : 'default',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Terminal size={13} color="var(--color-primary-light)" />
-            <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-text)', letterSpacing: '0.04em' }}>
-              SERVER CONSOLE
-            </span>
-            <span
+          <div style={{ display: 'flex', alignItems: 'center', gap: '2px', height: '100%' }}>
+            {/* Problems Tab */}
+            <button
+              type="button"
+              onClick={() => {
+                setBottomPanelTab('problems');
+                if (!terminalOpen) setTerminalOpen(true);
+              }}
               style={{
-                fontSize: '9px',
-                padding: '1px 5px',
-                borderRadius: '3px',
-                fontWeight: 700,
-                backgroundColor:
-                  currentState === 'running'
-                    ? 'rgba(34, 197, 94, 0.15)'
-                    : currentState === 'stopping'
-                    ? 'rgba(239, 68, 68, 0.15)'
-                    : 'rgba(148, 163, 184, 0.15)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '5px',
+                height: '100%',
+                padding: '0 8px',
+                background: 'none',
+                border: 'none',
+                borderBottom:
+                  bottomPanelTab === 'problems' && terminalOpen
+                    ? '2px solid var(--color-primary)'
+                    : '2px solid transparent',
                 color:
-                  currentState === 'running'
-                    ? 'var(--color-success)'
-                    : currentState === 'stopping'
-                    ? '#EF4444'
-                    : 'var(--color-text-muted)',
+                  bottomPanelTab === 'problems' && terminalOpen
+                    ? 'var(--color-text)'
+                    : 'var(--color-text-secondary)',
+                fontSize: '11px',
+                fontWeight: bottomPanelTab === 'problems' && terminalOpen ? 600 : 500,
+                cursor: 'pointer',
               }}
             >
-              {currentState.toUpperCase()}
-            </span>
+              <span>Problems</span>
+              {problems.length > 0 && (
+                <span
+                  className="font-mono tabular-nums"
+                  style={{
+                    fontSize: '9.5px',
+                    minWidth: '15px',
+                    height: '15px',
+                    padding: '0 4px',
+                    borderRadius: '8px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontWeight: 700,
+                    backgroundColor:
+                      errorCount > 0
+                        ? 'rgba(239, 68, 68, 0.2)'
+                        : warningCount > 0
+                        ? 'rgba(245, 158, 11, 0.2)'
+                        : 'rgba(59, 130, 246, 0.25)',
+                    color:
+                      errorCount > 0
+                        ? '#F87171'
+                        : warningCount > 0
+                        ? '#FBBF24'
+                        : '#60A5FA',
+                  }}
+                >
+                  {problems.length}
+                </span>
+              )}
+            </button>
+
+            {/* Terminal Tab */}
+            <button
+              type="button"
+              onClick={() => {
+                setBottomPanelTab('terminal');
+                if (!terminalOpen) setTerminalOpen(true);
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '5px',
+                height: '100%',
+                padding: '0 8px',
+                background: 'none',
+                border: 'none',
+                borderBottom:
+                  bottomPanelTab === 'terminal' && terminalOpen
+                    ? '2px solid var(--color-primary)'
+                    : '2px solid transparent',
+                color:
+                  bottomPanelTab === 'terminal' && terminalOpen
+                    ? 'var(--color-text)'
+                    : 'var(--color-text-secondary)',
+                fontSize: '11px',
+                fontWeight: bottomPanelTab === 'terminal' && terminalOpen ? 600 : 500,
+                cursor: 'pointer',
+              }}
+            >
+              <Terminal size={11} color="var(--color-primary-light)" />
+              <span>Terminal</span>
+              <span
+                style={{
+                  fontSize: '8.5px',
+                  padding: '1px 4px',
+                  borderRadius: '3px',
+                  fontWeight: 700,
+                  backgroundColor:
+                    currentState === 'running'
+                      ? 'rgba(34, 197, 94, 0.15)'
+                      : currentState === 'stopping'
+                      ? 'rgba(239, 68, 68, 0.15)'
+                      : 'rgba(148, 163, 184, 0.15)',
+                  color:
+                    currentState === 'running'
+                      ? 'var(--color-success)'
+                      : currentState === 'stopping'
+                      ? '#EF4444'
+                      : 'var(--color-text-muted)',
+                }}
+              >
+                {currentState.toUpperCase()}
+              </span>
+            </button>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
             {/* Split layout toggle button (Bottom <-> Right) */}
             <button
               onClick={() => setTerminalOrientation(isHorizontal ? 'right' : 'bottom')}
@@ -1175,8 +1487,8 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                width: '24px',
-                height: '22px',
+                width: '22px',
+                height: '20px',
                 borderRadius: '3px',
                 backgroundColor: 'transparent',
                 border: '1px solid var(--color-border)',
@@ -1184,35 +1496,43 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
                 cursor: 'pointer',
               }}
             >
-              {isHorizontal ? <Columns2 size={12} /> : <Rows2 size={12} />}
+              {isHorizontal ? <Columns2 size={11} /> : <Rows2 size={11} />}
             </button>
 
-            <span className="font-mono tabular-nums" style={{ fontSize: '10px', color: 'var(--color-text-muted)' }}>
-              {t('serverIDE.linesCount', { count: consoleBuffer ? consoleBuffer.length : (consoleLines?.length ?? 0) })}
-            </span>
+            {bottomPanelTab === 'terminal' ? (
+              <>
+                <span className="font-mono tabular-nums" style={{ fontSize: '10px', color: 'var(--color-text-muted)' }}>
+                  {t('serverIDE.linesCount', { count: consoleBuffer ? consoleBuffer.length : (consoleLines?.length ?? 0) })}
+                </span>
 
-            {/* Clear Log button */}
-            {onClearConsole && (
-              <button
-                onClick={onClearConsole}
-                title={t('serverIDE.clearLog')}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '3px',
-                  padding: '2px 6px',
-                  borderRadius: '3px',
-                  backgroundColor: 'transparent',
-                  border: '1px solid var(--color-border)',
-                  color: 'var(--color-text-secondary)',
-                  fontSize: '10px',
-                  cursor: 'pointer',
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.color = '#EF4444')}
-                onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--color-text-secondary)')}
-              >
-                <Trash2 size={11} />
-              </button>
+                {/* Clear Log button */}
+                {onClearConsole && (
+                  <button
+                    onClick={onClearConsole}
+                    title={t('serverIDE.clearLog')}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '3px',
+                      padding: '2px 5px',
+                      borderRadius: '3px',
+                      backgroundColor: 'transparent',
+                      border: '1px solid var(--color-border)',
+                      color: 'var(--color-text-secondary)',
+                      fontSize: '10px',
+                      cursor: 'pointer',
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.color = '#EF4444')}
+                    onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--color-text-secondary)')}
+                  >
+                    <Trash2 size={11} />
+                  </button>
+                )}
+              </>
+            ) : (
+              <span className="font-mono tabular-nums" style={{ fontSize: '10px', color: 'var(--color-text-muted)' }}>
+                {errorCount} lỗi • {warningCount} cảnh báo
+              </span>
             )}
 
             <button
@@ -1225,81 +1545,181 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
           </div>
         </div>
 
-        {/* Terminal Body */}
+        {/* Bottom Panel Body */}
         {terminalOpen && (
           <div
             style={{
-              height: isHorizontal ? `${terminalSize}px` : 'calc(100% - 30px)',
-              flex: isHorizontal ? undefined : 1,
+              flex: 1,
               display: 'flex',
               flexDirection: 'column',
               backgroundColor: '#070A11',
               minHeight: 0,
+              overflow: 'hidden',
             }}
           >
-            {/* Virtualized Colorized ANSI Logs */}
-            <VirtualizedConsole
-              buffer={consoleBuffer || fallbackBufferRef.current!}
-              version={consoleBuffer ? consoleVersion : (consoleLines?.length || 0)}
-              autoScroll={terminalAutoScroll}
-              onAutoScrollChange={setTerminalAutoScroll}
-              droppedCount={(consoleBuffer || fallbackBufferRef.current!)?.droppedCount || 0}
-              padding="8px 12px"
-              fontSize="12px"
-            />
-
-            {/* Input Form */}
-            <form
-              onSubmit={handleSendTerminalCommand}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '6px 10px',
-                borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-                backgroundColor: '#0B0F1A',
-                flexShrink: 0,
-              }}
-            >
-              <span style={{ color: 'var(--color-primary-light)', fontWeight: 700, fontSize: '13px' }}>
-                &gt;
-              </span>
-              <input
-                type="text"
-                value={terminalCommand}
-                onChange={(e) => setTerminalCommand(e.target.value)}
-                onKeyDown={handleTerminalKeyDown}
-                placeholder={t('serverIDE.consolePlaceholder')}
+            {bottomPanelTab === 'problems' ? (
+              <div
+                className="custom-scrollbar"
                 style={{
                   flex: 1,
-                  backgroundColor: 'transparent',
-                  border: 'none',
-                  color: '#FFFFFF',
-                  fontSize: '12px',
-                  fontFamily: 'var(--font-mono)',
-                  outline: 'none',
-                }}
-              />
-              <button
-                type="submit"
-                disabled={!terminalCommand.trim()}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  padding: '3px 8px',
-                  backgroundColor: terminalCommand.trim() ? 'var(--color-primary)' : 'transparent',
-                  border: '1px solid var(--color-border)',
-                  color: terminalCommand.trim() ? '#fff' : 'var(--color-text-muted)',
-                  borderRadius: '4px',
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  cursor: terminalCommand.trim() ? 'pointer' : 'not-allowed',
+                  overflowY: 'auto',
+                  padding: '4px 0',
+                  fontSize: '11.5px',
                 }}
               >
-                <Send size={10} /> {t('serverIDE.send')}
-              </button>
-            </form>
+                {problems.length === 0 ? (
+                  <div
+                    style={{
+                      height: '100%',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: 'var(--color-text-muted)',
+                      fontSize: '11.5px',
+                      padding: '16px',
+                    }}
+                  >
+                    Không có vấn đề nào được phát hiện trong các tệp đang mở.
+                  </div>
+                ) : (
+                  problems.map((problem) => {
+                    const isError = problem.severity >= 8;
+                    return (
+                      <div
+                        key={problem.id}
+                        onClick={() => handleJumpToProblem(problem)}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '8px',
+                          padding: '4px 12px',
+                          cursor: 'pointer',
+                          borderBottom: '1px solid rgba(255, 255, 255, 0.04)',
+                        }}
+                        onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.05)')}
+                        onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+                      >
+                        {isError ? (
+                          <AlertCircle size={13} color="#EF4444" style={{ flexShrink: 0 }} />
+                        ) : (
+                          <AlertTriangle size={13} color="#F59E0B" style={{ flexShrink: 0 }} />
+                        )}
+                        <span
+                          style={{
+                            color: 'var(--color-text)',
+                            flex: 1,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                          title={problem.message}
+                        >
+                          {problem.message}
+                        </span>
+                        {problem.source && (
+                          <span
+                            style={{
+                              fontSize: '10px',
+                              color: 'var(--color-text-muted)',
+                              flexShrink: 0,
+                            }}
+                          >
+                            {problem.source}
+                          </span>
+                        )}
+                        <span
+                          className="font-mono"
+                          style={{
+                            fontSize: '10.5px',
+                            color: 'var(--color-text-secondary)',
+                            flexShrink: 0,
+                          }}
+                          title={problem.filePath}
+                        >
+                          {problem.fileName}
+                        </span>
+                        <span
+                          className="font-mono tabular-nums"
+                          style={{
+                            fontSize: '10px',
+                            color: 'var(--color-text-muted)',
+                            flexShrink: 0,
+                          }}
+                        >
+                          [{problem.startLineNumber}, {problem.startColumn}]
+                        </span>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            ) : (
+              <>
+                {/* Virtualized Colorized ANSI Logs */}
+                <VirtualizedConsole
+                  buffer={consoleBuffer || fallbackBufferRef.current!}
+                  version={consoleBuffer ? consoleVersion : (consoleLines?.length || 0)}
+                  autoScroll={terminalAutoScroll}
+                  onAutoScrollChange={setTerminalAutoScroll}
+                  droppedCount={(consoleBuffer || fallbackBufferRef.current!)?.droppedCount || 0}
+                  padding="8px 12px"
+                  fontSize="12px"
+                />
+
+                {/* Input Form */}
+                <form
+                  onSubmit={handleSendTerminalCommand}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '6px 10px',
+                    borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+                    backgroundColor: '#0B0F1A',
+                    flexShrink: 0,
+                  }}
+                >
+                  <span style={{ color: 'var(--color-primary-light)', fontWeight: 700, fontSize: '13px' }}>
+                    &gt;
+                  </span>
+                  <input
+                    type="text"
+                    value={terminalCommand}
+                    onChange={(e) => setTerminalCommand(e.target.value)}
+                    onKeyDown={handleTerminalKeyDown}
+                    placeholder={t('serverIDE.consolePlaceholder')}
+                    style={{
+                      flex: 1,
+                      backgroundColor: 'transparent',
+                      border: 'none',
+                      color: '#FFFFFF',
+                      fontSize: '12px',
+                      fontFamily: 'var(--font-mono)',
+                      outline: 'none',
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    disabled={!terminalCommand.trim()}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      padding: '3px 8px',
+                      backgroundColor: terminalCommand.trim() ? 'var(--color-primary)' : 'transparent',
+                      border: '1px solid var(--color-border)',
+                      color: terminalCommand.trim() ? '#fff' : 'var(--color-text-muted)',
+                      borderRadius: '4px',
+                      fontSize: '11px',
+                      fontWeight: 600,
+                      cursor: terminalCommand.trim() ? 'pointer' : 'not-allowed',
+                    }}
+                  >
+                    <Send size={10} /> {t('serverIDE.send')}
+                  </button>
+                </form>
+              </>
+            )}
           </div>
         )}
       </>
@@ -1333,21 +1753,39 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
             {/* Toolbar */}
             <div
               style={{
-                padding: '8px 12px',
+                padding: '5px 8px',
                 borderBottom: '1px solid var(--color-border)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
+                gap: '4px',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <FolderTree size={15} color="var(--color-primary-light)" />
-                <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-text)', letterSpacing: '0.04em' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0 }}>
+                <FolderTree size={13} color="var(--color-primary-light)" style={{ flexShrink: 0 }} />
+                <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--color-text)', letterSpacing: '0.04em' }}>
                   EXPLORER
                 </span>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '2px', flexShrink: 0 }}>
+                <button
+                  onClick={cycleIconPack}
+                  title={`Icon Pack: ${IDE_ICON_PACK_LABELS[iconPack]} (Click để đổi)`}
+                  style={{
+                    padding: '1px 4px',
+                    borderRadius: '3px',
+                    background: 'var(--color-surface-hover)',
+                    border: '1px solid var(--color-border)',
+                    color: 'var(--color-text-secondary)',
+                    fontSize: '9px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    marginRight: '1px',
+                  }}
+                >
+                  {iconPack === 'material' ? 'MAT' : iconPack === 'minimal' ? 'MIN' : 'CLS'}
+                </button>
                 <button
                   onClick={() => {
                     setCreatingType('file');
@@ -1355,9 +1793,9 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
                     setNewEntryName('');
                   }}
                   title={t('serverIDE.newFile')}
-                  style={{ padding: '3px', borderRadius: '3px', background: 'none', border: 'none', color: 'var(--color-text-secondary)', cursor: 'pointer' }}
+                  style={{ padding: '2px', borderRadius: '3px', background: 'none', border: 'none', color: 'var(--color-text-secondary)', cursor: 'pointer' }}
                 >
-                  <FilePlus size={13} />
+                  <FilePlus size={12} />
                 </button>
                 <button
                   onClick={() => {
@@ -1366,48 +1804,48 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
                     setNewEntryName('');
                   }}
                   title={t('serverIDE.newFolder')}
-                  style={{ padding: '3px', borderRadius: '3px', background: 'none', border: 'none', color: 'var(--color-text-secondary)', cursor: 'pointer' }}
+                  style={{ padding: '2px', borderRadius: '3px', background: 'none', border: 'none', color: 'var(--color-text-secondary)', cursor: 'pointer' }}
                 >
-                  <FolderPlus size={13} />
+                  <FolderPlus size={12} />
                 </button>
                 <button
                   onClick={loadRootFiles}
                   disabled={loadingRoot}
                   title={t('serverIDE.refreshTree')}
-                  style={{ padding: '3px', borderRadius: '3px', background: 'none', border: 'none', color: 'var(--color-text-secondary)', cursor: 'pointer' }}
+                  style={{ padding: '2px', borderRadius: '3px', background: 'none', border: 'none', color: 'var(--color-text-secondary)', cursor: 'pointer' }}
                 >
-                  <RefreshCw size={12} className={loadingRoot ? 'animate-spin' : ''} />
+                  <RefreshCw size={11} className={loadingRoot ? 'animate-spin' : ''} />
                 </button>
                 <button
                   onClick={() => setSidebarOpen(false)}
                   title={t('serverIDE.collapseTree')}
-                  style={{ padding: '3px', borderRadius: '3px', background: 'none', border: 'none', color: 'var(--color-text-secondary)', cursor: 'pointer' }}
+                  style={{ padding: '2px', borderRadius: '3px', background: 'none', border: 'none', color: 'var(--color-text-secondary)', cursor: 'pointer' }}
                 >
-                  <PanelLeftClose size={13} />
+                  <PanelLeftClose size={12} />
                 </button>
               </div>
             </div>
 
             {/* Search */}
-            <div style={{ padding: '6px 8px', borderBottom: '1px solid var(--color-border-subtle)' }}>
+            <div style={{ padding: '4px 6px', borderBottom: '1px solid var(--color-border-subtle)' }}>
               <div
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '6px',
+                  gap: '5px',
                   backgroundColor: 'var(--color-bg)',
                   borderRadius: '4px',
                   border: '1px solid var(--color-border)',
-                  padding: '3px 8px',
+                  padding: '2px 6px',
                 }}
               >
-                <Search size={11} color="var(--color-text-muted)" />
+                <Search size={10} color="var(--color-text-muted)" />
                 <input
                   type="text"
                   value={searchFilter}
                   onChange={(e) => setSearchFilter(e.target.value)}
                   placeholder={t('serverIDE.filterFiles')}
-                  style={{ border: 'none', background: 'transparent', color: 'var(--color-text)', fontSize: '11px', width: '100%', outline: 'none' }}
+                  style={{ border: 'none', background: 'transparent', color: 'var(--color-text)', fontSize: '10.5px', width: '100%', outline: 'none' }}
                 />
               </div>
             </div>
@@ -1466,7 +1904,7 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
             <div
               className="custom-scrollbar"
               onContextMenu={handleTreeContainerContextMenu}
-              style={{ flex: 1, overflowY: 'auto', padding: '6px 4px' }}
+              style={{ flex: 1, overflowY: 'auto', padding: '4px 3px' }}
             >
               {loadingRoot ? (
                 <div style={{ padding: '20px', textAlign: 'center', fontSize: '11px', color: 'var(--color-text-muted)' }}>
@@ -1514,13 +1952,15 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
         {/* Resizer Divider between Explorer & Editor */}
         {sidebarOpen && (
           <div
-            onMouseDown={handleSidebarMouseDown}
+            onPointerDown={handleSidebarPointerDown}
             style={{
-              width: '4px',
+              width: '5px',
               cursor: isLayoutLocked ? 'default' : 'col-resize',
               backgroundColor: 'transparent',
               transition: 'background-color 0.15s ease',
               flexShrink: 0,
+              touchAction: 'none',
+              userSelect: 'none',
             }}
             onMouseEnter={(e) => {
               if (!isLayoutLocked) e.currentTarget.style.backgroundColor = 'var(--color-primary)';
@@ -1534,16 +1974,19 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
 
         {/* Center / Middle Area: Editor + (Optional Vertical Terminal Split) */}
         <div
+          ref={ideRightPaneRef}
           style={{
             flex: 1,
             minWidth: 0,
+            minHeight: 0,
+            height: '100%',
             display: 'flex',
             flexDirection: terminalOrientation === 'right' && terminalOpen ? 'row' : 'column',
             overflow: 'hidden',
           }}
         >
           {/* Code Editor Column */}
-          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', backgroundColor: 'var(--color-bg)' }}>
+          <div style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--color-bg)' }}>
             {/* Editor Tabs Bar */}
             <div
               style={{
@@ -1576,7 +2019,7 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
                       userSelect: 'none',
                     }}
                   >
-                    <FileCode2 size={13} color={isActive ? 'var(--color-primary-light)' : 'var(--color-text-muted)'} />
+                    <FileTypeIcon name={tab.name} size={14} pack={iconPack} />
                     <span>{tab.name}</span>
                     {tab.isDirty && (
                       <span
@@ -1612,8 +2055,129 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
                 </div>
               )}
 
-              {/* Editor Right Toolbar: Revert, Save, Lock Layout */}
-              <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '6px', paddingRight: '10px' }}>
+              {/* Editor Right Toolbar: View Mode (Dual Extension), Font Size, Revert, Save, Lock Layout */}
+              <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '4px', paddingRight: '8px', flexShrink: 0 }}>
+                {activeTab && activeExtViewer?.mode === 'dual' && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      border: '1px solid var(--color-border)',
+                      borderRadius: '4px',
+                      overflow: 'hidden',
+                      height: '20px',
+                      backgroundColor: 'var(--color-bg)',
+                    }}
+                    title="Chế độ hiển thị (Extension)"
+                  >
+                    {(
+                      [
+                        { id: 'code', icon: Code2, title: 'Chỉ xem Code' },
+                        { id: 'split', icon: Columns2, title: 'Chia đôi Code & Xem trước' },
+                        { id: 'preview', icon: Eye, title: 'Chỉ xem trước' },
+                      ] as const
+                    ).map((m) => {
+                      const Icon = m.icon;
+                      const selected = activeViewMode === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() =>
+                            setTabViewModes((prev) => ({ ...prev, [activeTab.path]: m.id }))
+                          }
+                          title={m.title}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            width: '22px',
+                            height: '100%',
+                            background: selected ? 'var(--color-primary)' : 'none',
+                            border: 'none',
+                            color: selected ? '#FFFFFF' : 'var(--color-text-secondary)',
+                            cursor: 'pointer',
+                            padding: 0,
+                          }}
+                        >
+                          <Icon size={11} />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Font Size Control */}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    border: '1px solid var(--color-border)',
+                    borderRadius: '4px',
+                    overflow: 'hidden',
+                    height: '20px',
+                    backgroundColor: 'var(--color-bg)',
+                  }}
+                  title="Cỡ chữ trình soạn thảo (Click số để đặt lại 13px)"
+                >
+                  <button
+                    type="button"
+                    onClick={() => adjustEditorFontSize(-1)}
+                    disabled={editorFontSize <= 10}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      width: '18px',
+                      height: '100%',
+                      background: 'none',
+                      border: 'none',
+                      color: editorFontSize <= 10 ? 'var(--color-text-muted)' : 'var(--color-text-secondary)',
+                      cursor: editorFontSize <= 10 ? 'default' : 'pointer',
+                      padding: 0,
+                    }}
+                  >
+                    <Minus size={10} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => adjustEditorFontSize(0)}
+                    className="font-mono tabular-nums"
+                    style={{
+                      fontSize: '10px',
+                      padding: '0 4px',
+                      height: '100%',
+                      background: 'none',
+                      border: 'none',
+                      borderLeft: '1px solid var(--color-border-subtle)',
+                      borderRight: '1px solid var(--color-border-subtle)',
+                      color: 'var(--color-text-secondary)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {editorFontSize}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => adjustEditorFontSize(1)}
+                    disabled={editorFontSize >= 24}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      width: '18px',
+                      height: '100%',
+                      background: 'none',
+                      border: 'none',
+                      color: editorFontSize >= 24 ? 'var(--color-text-muted)' : 'var(--color-text-secondary)',
+                      cursor: editorFontSize >= 24 ? 'default' : 'pointer',
+                      padding: 0,
+                    }}
+                  >
+                    <Plus size={10} />
+                  </button>
+                </div>
+
                 {activeTab?.isDirty && (
                   <button
                     onClick={handleRevertActiveTab}
@@ -1621,17 +2185,18 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
                     style={{
                       display: 'flex',
                       alignItems: 'center',
-                      gap: '4px',
-                      padding: '3px 8px',
+                      justifyContent: 'center',
+                      height: '20px',
+                      padding: '0 5px',
                       backgroundColor: 'transparent',
                       border: '1px solid var(--color-border)',
                       borderRadius: '4px',
                       color: 'var(--color-text-secondary)',
-                      fontSize: '11px',
+                      fontSize: '10.5px',
                       cursor: 'pointer',
                     }}
                   >
-                    <RotateCcw size={11} /> {t('common.cancel')}
+                    <RotateCcw size={11} />
                   </button>
                 )}
 
@@ -1643,18 +2208,20 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
                     style={{
                       display: 'flex',
                       alignItems: 'center',
-                      gap: '4px',
-                      padding: '3px 10px',
+                      gap: '3px',
+                      height: '20px',
+                      padding: '0 7px',
                       backgroundColor: activeTab.isDirty ? 'var(--color-primary)' : 'var(--color-surface-hover)',
                       border: 'none',
                       borderRadius: '4px',
                       color: activeTab.isDirty ? '#FFFFFF' : 'var(--color-text-muted)',
-                      fontSize: '11px',
+                      fontSize: '10.5px',
                       fontWeight: 600,
                       cursor: activeTab.isDirty ? 'pointer' : 'default',
                     }}
                   >
-                    <Save size={11} /> {activeTab.isSaving ? t('common.saving') : t('common.save')}
+                    <Save size={11} />
+                    <span>{activeTab.isSaving ? '...' : 'Lưu'}</span>
                   </button>
                 )}
 
@@ -1665,26 +2232,38 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
                   style={{
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '4px',
-                    padding: '3px 6px',
+                    gap: '3px',
+                    height: '20px',
+                    padding: '0 6px',
                     backgroundColor: isLayoutLocked ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
                     border: '1px solid var(--color-border)',
                     borderRadius: '4px',
                     color: isLayoutLocked ? 'var(--color-primary-light)' : 'var(--color-text-muted)',
-                    fontSize: '11px',
+                    fontSize: '10.5px',
                     cursor: 'pointer',
                   }}
                 >
-                  {isLayoutLocked ? <Lock size={12} /> : <Unlock size={12} />}
-                  <span>{isLayoutLocked ? t('serverIDE.locked') : t('serverIDE.lock')}</span>
+                  {isLayoutLocked ? <Lock size={11} /> : <Unlock size={11} />}
+                  <span>{isLayoutLocked ? 'Khóa' : 'Mở'}</span>
                 </button>
               </div>
             </div>
 
-            {/* Monaco Editor / Large File Preview Container */}
-            <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
+            {/* Monaco Editor / Extension Preview / Large File Preview Container */}
+            <div style={{ flex: 1, minHeight: 0, minWidth: 0, position: 'relative', overflow: 'hidden' }}>
+              <div style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
               {activeTab ? (
-                activeTab.previewMode ? (
+                activeExtViewer?.mode === 'replace' ? (
+                  <activeExtViewer.component
+                    serverId={serverIdentifier}
+                    filePath={activeTab.path}
+                    fileName={activeTab.name}
+                    fileSize={activeTab.size}
+                    onDownload={() => {
+                      (window as any).go?.main?.App?.DownloadServerFileWithDialog?.(serverIdentifier, activeTab.path);
+                    }}
+                  />
+                ) : activeTab.previewMode ? (
                   <LargeFilePreview
                     serverId={serverIdentifier}
                     filePath={activeTab.path}
@@ -1695,41 +2274,81 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
                       (window as any).go?.main?.App?.DownloadServerFileWithDialog?.(serverIdentifier, activeTab.path);
                     }}
                   />
+                ) : activeExtViewer?.mode === 'dual' && activeViewMode === 'preview' ? (
+                  <activeExtViewer.component
+                    serverId={serverIdentifier}
+                    filePath={activeTab.path}
+                    fileName={activeTab.name}
+                    fileSize={activeTab.size}
+                    content={activeTab.content}
+                    onDownload={() => {
+                      (window as any).go?.main?.App?.DownloadServerFileWithDialog?.(serverIdentifier, activeTab.path);
+                    }}
+                  />
                 ) : monacoReady ? (
-                  <Suspense fallback={<div style={{ padding: '24px', color: 'var(--color-text-muted)' }}>Đang tải trình soạn thảo...</div>}>
-                    {(() => {
-                      const policy = classifyFileSize(activeTab.size || activeTab.content.length);
-                      return (
-                        <LazyIDEEditor
-                          height="100%"
-                          path={activeTab.path}
-                          language={activeTab.language}
-                          value={activeTab.content}
-                          theme="vs-dark"
-                          onChange={handleEditorChange}
-                          onMount={(editor: any) => {
-                            ideEditorRef.current = editor;
-                            if (!ideUntrackRef.current) {
-                              ideUntrackRef.current = trackEditorMount();
-                            }
-                          }}
-                          options={{
-                            fontSize: 13,
-                            fontFamily: 'var(--font-mono, "JetBrains Mono", Consolas, monospace)',
-                            minimap: { enabled: !policy.disableMinimap },
-                            scrollBeyondLastLine: false,
-                            wordWrap: policy.disableWordWrap ? 'off' : 'on',
-                            automaticLayout: true,
-                            tabSize: 2,
-                            renderWhitespace: 'selection',
-                            folding: !policy.disableWordWrap,
-                            bracketPairColorization: { enabled: !policy.disableColorization },
-                            largeFileOptimizations: true,
+                  <div style={{ display: 'flex', width: '100%', height: '100%', overflow: 'hidden' }}>
+                    <div style={{ flex: 1, minWidth: 0, height: '100%', position: 'relative', overflow: 'hidden' }}>
+                      <Suspense fallback={<div style={{ padding: '24px', color: 'var(--color-text-muted)' }}>Đang tải trình soạn thảo...</div>}>
+                        {(() => {
+                          const policy = classifyFileSize(activeTab.size || activeTab.content.length);
+                          return (
+                            <LazyIDEEditor
+                              height="100%"
+                              path={activeTab.path}
+                              language={activeTab.language}
+                              value={activeTab.content}
+                              theme="vs-dark"
+                              onChange={handleEditorChange}
+                              onMount={(editor: any, monacoInstance: any) => {
+                                ideEditorRef.current = editor;
+                                if (monacoInstance && !ideMonacoRef.current) {
+                                  ideMonacoRef.current = monacoInstance;
+                                }
+                                if (!ideUntrackRef.current) {
+                                  ideUntrackRef.current = trackEditorMount();
+                                }
+                              }}
+                              options={{
+                                fontSize: editorFontSize,
+                                fontFamily: 'var(--font-mono, "JetBrains Mono", Consolas, monospace)',
+                                minimap: { enabled: !policy.disableMinimap },
+                                scrollBeyondLastLine: false,
+                                wordWrap: policy.disableWordWrap ? 'off' : 'on',
+                                automaticLayout: true,
+                                tabSize: 2,
+                                renderWhitespace: 'selection',
+                                folding: !policy.disableWordWrap,
+                                bracketPairColorization: { enabled: !policy.disableColorization },
+                                largeFileOptimizations: true,
+                              }}
+                            />
+                          );
+                        })()}
+                      </Suspense>
+                    </div>
+                    {activeExtViewer?.mode === 'dual' && activeViewMode === 'split' && (
+                      <div
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          height: '100%',
+                          borderLeft: '1px solid var(--color-border)',
+                          overflow: 'hidden',
+                        }}
+                      >
+                        <activeExtViewer.component
+                          serverId={serverIdentifier}
+                          filePath={activeTab.path}
+                          fileName={activeTab.name}
+                          fileSize={activeTab.size}
+                          content={activeTab.content}
+                          onDownload={() => {
+                            (window as any).go?.main?.App?.DownloadServerFileWithDialog?.(serverIdentifier, activeTab.path);
                           }}
                         />
-                      );
-                    })()}
-                  </Suspense>
+                      </div>
+                    )}
+                  </div>
                 ) : (
                   <div style={{ padding: '24px', color: 'var(--color-text-muted)' }}>Đang khởi tạo trình soạn thảo...</div>
                 )
@@ -1754,49 +2373,23 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
                   </div>
                 </div>
               )}
-            </div>
-
-            {/* Editor Status Bar */}
-            {activeTab && (
-              <div
-                style={{
-                  height: '22px',
-                  backgroundColor: 'var(--color-surface)',
-                  borderTop: '1px solid var(--color-border)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '0 12px',
-                  fontSize: '11px',
-                  color: 'var(--color-text-muted)',
-                  fontFamily: 'var(--font-mono)',
-                  flexShrink: 0,
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <span>{activeTab.path}</span>
-                  <span>•</span>
-                  <span style={{ color: activeTab.isDirty ? '#EAB308' : '#10B981' }}>
-                    {activeTab.isDirty ? t('serverIDE.unsavedWithShortcut') : t('serverIDE.synced')}
-                  </span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <span>UTF-8</span>
-                  <span style={{ textTransform: 'uppercase' }}>{activeTab.language}</span>
-                </div>
               </div>
-            )}
+            </div>
           </div>
 
           {/* Vertical Terminal Divider if orientation === 'right' */}
           {terminalOrientation === 'right' && terminalOpen && (
             <div
-              onMouseDown={handleTerminalMouseDown}
+              onPointerDown={handleTerminalPointerDown}
               style={{
-                width: '4px',
+                width: '6px',
                 cursor: isLayoutLocked ? 'default' : 'col-resize',
                 backgroundColor: 'transparent',
                 flexShrink: 0,
+                position: 'relative',
+                zIndex: 20,
+                touchAction: 'none',
+                userSelect: 'none',
               }}
               onMouseEnter={(e) => {
                 if (!isLayoutLocked) e.currentTarget.style.backgroundColor = 'var(--color-primary)';
@@ -1827,31 +2420,43 @@ export const ServerIDE: React.FC<ServerIDEProps> = ({
           {/* Horizontal Terminal Divider & Panel inside Editor Column (keeps File Explorer full height!) */}
           {terminalOrientation === 'bottom' && terminalOpen && (
             <div
-              onMouseDown={handleTerminalMouseDown}
+              onPointerDown={handleTerminalPointerDown}
               style={{
-                height: '4px',
+                height: '6px',
                 cursor: isLayoutLocked ? 'default' : 'row-resize',
-                backgroundColor: 'transparent',
+                backgroundColor: 'var(--color-surface)',
+                borderTop: '1px solid var(--color-border)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
                 flexShrink: 0,
+                position: 'relative',
+                zIndex: 30,
+                touchAction: 'none',
+                userSelect: 'none',
               }}
               onMouseEnter={(e) => {
                 if (!isLayoutLocked) e.currentTarget.style.backgroundColor = 'var(--color-primary)';
               }}
               onMouseLeave={(e) => {
-                e.currentTarget.style.backgroundColor = 'transparent';
+                e.currentTarget.style.backgroundColor = 'var(--color-surface)';
               }}
               title={t(isLayoutLocked ? 'serverIDE.layoutLocked' : 'serverIDE.resizeTerminalHeight')}
-            />
+            >
+              <div style={{ width: '32px', height: '2px', borderRadius: '9999px', backgroundColor: 'var(--color-border)' }} />
+            </div>
           )}
 
           {terminalOrientation === 'bottom' && (
             <div
               style={{
-                borderTop: '1px solid var(--color-border)',
+                height: terminalOpen ? `${terminalSize + 28}px` : '28px',
+                borderTop: terminalOpen ? 'none' : '1px solid var(--color-border)',
                 backgroundColor: '#090D16',
                 display: 'flex',
                 flexDirection: 'column',
                 flexShrink: 0,
+                overflow: 'hidden',
               }}
             >
               {renderTerminalContent()}
