@@ -1,8 +1,9 @@
 <div align="center">
 
-<img src="assets/banner.png" alt="SynoraDesk Banner" width="100%" />
 
 <br /><br />
+
+<img src="logo.png" alt="SynoraDesk Icon" width="72" height="72" align="absmiddle" />
 
 # SynoraDesk
 
@@ -10,7 +11,7 @@
 
 *Quản trị máy chủ, theo dõi Console thời gian thực và lập trình trực tiếp trên Server IDE — nhanh, gọn, bảo mật cấp phần cứng.*
 
-<img src="logo.png" alt="SynoraDesk Icon" width="72" height="72" align="absmiddle" />
+<img src="assets/banner.png" alt="SynoraDesk Banner" width="100%" />
 
 <br />
 
