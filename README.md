@@ -4,13 +4,13 @@
 
 <br /><br />
 
-<img src="logo.png" alt="SynoraDesk Icon" width="72" height="72" align="absmiddle" />
-
 # SynoraDesk
 
 ### Ứng dụng Desktop Windows gốc cho **Pterodactyl Panel** *(Hỗ trợ API v1 & v2)*
 
 *Quản trị máy chủ, theo dõi Console thời gian thực và lập trình trực tiếp trên Server IDE — nhanh, gọn, bảo mật cấp phần cứng.*
+
+<img src="logo.png" alt="SynoraDesk Icon" width="72" height="72" align="absmiddle" />
 
 <br />
 
