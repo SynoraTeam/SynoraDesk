@@ -52,7 +52,7 @@ type App struct {
 	wsMu                sync.Mutex
 	appDataDir          string
 	detachedConfig      DetachedWindowConfig
-	lockoutManager      *
+	lockoutManager      *security.LockoutManager
 
 	// In-memory Session Lock Guard
 	sessionMu         sync.RWMutex
